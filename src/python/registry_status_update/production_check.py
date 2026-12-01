@@ -18,16 +18,16 @@ Dependencies:
 - logger_settings (module providing get_logger function)
 """
 
-import pymysql
-from helper import mysql_fetch_data
 import pandas as pd
+import pymysql
+from helper import MySQLConfig, mysql_fetch_data
 from logger_settings import get_logger
 
 logger = get_logger(__name__)
 import sys
 
 
-def check_status_production_db(gca_tuple):
+def check_status_production_db(gca_tuple, db: MySQLConfig):
     """
     Fetch genebuild status, release date, and genebuild version for given assemblies
     from the Ensembl production database.
@@ -81,11 +81,11 @@ def check_status_production_db(gca_tuple):
 
         production_status = mysql_fetch_data(
             production_query,
-            host="mysql-ens-production-1",
-            user="ensro",
-            port=4721,
-            database="ensembl_genome_metadata",
-            password="",
+            host=db.host,
+            user=db.user,
+            port=db.port,
+            database=db.database,
+            password=db.password,
         )
         production_status = pd.DataFrame(production_status)
         # If the DataFrame is empty, return an empty standardized DataFrame
@@ -114,7 +114,7 @@ def check_status_production_db(gca_tuple):
                 "release_id",
                 "is_current_release",
                 "suppressed",
-                "prod_type"
+                "prod_type",
             ],
             columns="attribute_id",
             values="value",
@@ -139,15 +139,9 @@ def check_status_production_db(gca_tuple):
         )
 
         # keep the latest last genebuild update record
-        pivoted["last_genebuild_update"] = pd.to_datetime(
-            pivoted["last_genebuild_update"], errors="coerce"
-        )
+        pivoted["last_genebuild_update"] = pd.to_datetime(pivoted["last_genebuild_update"], errors="coerce")
         pivoted = pivoted.sort_values(["gca_accession", "last_genebuild_update"])
-        pivoted = pivoted[
-            pivoted["genebuild_version"].str.startswith(
-                ("ENS", "HLX", "EXT", "BRK"), na=False
-            )
-        ]
+        pivoted = pivoted[pivoted["genebuild_version"].str.startswith(("ENS", "HLX", "EXT", "BRK"), na=False)]
 
         pivoted = pivoted.drop_duplicates(subset="gca_accession", keep="last")
 
@@ -161,8 +155,8 @@ def check_status_production_db(gca_tuple):
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 2:
-        print("Usage: python production_check.py gca_list.txt")
+    if len(sys.argv) != 7:
+        print("Usage: python production_check.py gca_list.txt HOST USER PASSWORD PORT DATABASE")
         sys.exit(1)
 
     gca_file = sys.argv[1]
@@ -170,7 +164,10 @@ if __name__ == "__main__":
     with open(gca_file) as fh:
         gcas = tuple(line.strip() for line in fh if line.strip())
 
-    result = check_status_production_db(gcas)
+    result = check_status_production_db(
+        gcas,
+        MySQLConfig(sys.argv[2], sys.argv[3], sys.argv[4], int(sys.argv[5]), sys.argv[6]),
+    )
 
     if result is not None and not result.empty:
         print(result.to_string(index=False))

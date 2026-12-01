@@ -46,17 +46,18 @@ Notes:
 """
 
 import argparse
+
 import pandas as pd
 import pymysql
-from helper import mysql_fetch_data
-from production_check import check_status_production_db
-from missing_method import add_missing_methods
+from helper import MySQLConfig, add_mysql_arguments, mysql_config_from_args, mysql_fetch_data
 from logger_settings import get_logger
+from missing_method import add_missing_methods
+from production_check import check_status_production_db
 
 logger = get_logger(__name__)
 
 
-def get_genebuild_status() -> dict:
+def get_genebuild_status(db: MySQLConfig) -> dict:
     """
     Fetch genebuild status from the registry excluding 'archive' and 'live'.
 
@@ -66,8 +67,8 @@ def get_genebuild_status() -> dict:
     """
     try:
         registry_query = """
-            SELECT 
-                gca_accession, 
+            SELECT
+                gca_accession,
                 genebuild_status_id,
                 gb_status,
                 genebuild_version,
@@ -81,11 +82,11 @@ def get_genebuild_status() -> dict:
 
         gb_status = mysql_fetch_data(
             registry_query,
-            host="mysql-ens-genebuild-prod-1",
-            user="ensro",
-            port=4527,
-            database="gb_assembly_metadata",
-            password="",
+            host=db.host,
+            user=db.user,
+            port=db.port,
+            database=db.database,
+            password=db.password,
         )
 
         logger.info(f"Found {len(gb_status)} entries in genebuild_status table.")
@@ -109,21 +110,15 @@ def get_status_updates(merged_df: pd.DataFrame) -> pd.DataFrame:
     df["gb_status"] = df["gb_status"].astype(str).str.strip().str.lower()
     df["status"] = df["status"].astype(str).str.strip().str.capitalize()
 
-    df["release_date_registry"] = pd.to_datetime(
-        df.get("release_date_registry", pd.NaT), errors="coerce"
-    )
-    df["release_date_production"] = pd.to_datetime(
-        df.get("release_date_production", pd.NaT), errors="coerce"
-    )
+    df["release_date_registry"] = pd.to_datetime(df.get("release_date_registry", pd.NaT), errors="coerce")
+    df["release_date_production"] = pd.to_datetime(df.get("release_date_production", pd.NaT), errors="coerce")
     df["last_genebuild_update_registry"] = pd.to_datetime(
         df.get("last_genebuild_update_registry", pd.NaT), errors="coerce"
     )
     df["last_genebuild_update_production"] = pd.to_datetime(
         df.get("last_genebuild_update_production", pd.NaT), errors="coerce"
     )
-    df["date_status_update"] = pd.to_datetime(
-        df.get("date_status_update", pd.NaT), errors="coerce"
-    )
+    df["date_status_update"] = pd.to_datetime(df.get("date_status_update", pd.NaT), errors="coerce")
     df["release_id"] = pd.to_numeric(
         df.get("release_id", pd.Series(pd.NA, index=df.index)),
         errors="coerce",
@@ -148,22 +143,16 @@ def get_status_updates(merged_df: pd.DataFrame) -> pd.DataFrame:
     condition_faulty = df["status"] == "Faulty"
     logger.info(f"Faulty updates: {condition_faulty.sum()}")
     df.loc[condition_faulty, "gb_status_new"] = "faulty"
-    df.loc[condition_faulty, "date_status_update_new"] = (
-        pd.Timestamp.today().normalize()
-    )
+    df.loc[condition_faulty, "date_status_update_new"] = pd.Timestamp.today().normalize()
 
     condition_suppressed = df["suppressed"] == 1
     logger.info(f"Suppressed: {condition_suppressed.sum()}")
     df.loc[condition_suppressed, "gb_status_new"] = "suppressed"
-    df.loc[condition_suppressed, "date_status_update_new"] = (
-        pd.Timestamp.today().normalize()
-    )
+    df.loc[condition_suppressed, "date_status_update_new"] = pd.Timestamp.today().normalize()
 
     # 2. Production Released in current release -> coming_soon, older release -> live
     current_release_ids = df.loc[df["is_current_release"] == 1, "release_id"].dropna()
-    current_release_id = (
-        current_release_ids.max() if not current_release_ids.empty else pd.NA
-    )
+    current_release_id = current_release_ids.max() if not current_release_ids.empty else pd.NA
     older_release = pd.Series(False, index=df.index)
     if pd.notna(current_release_id):
         older_release = df["release_id"].lt(current_release_id)
@@ -172,38 +161,24 @@ def get_status_updates(merged_df: pd.DataFrame) -> pd.DataFrame:
             "No current release_id found in production data; live updates by older release will be skipped."
         )
 
-    condition_current_release = (df["status"] == "Released") & (
-        df["is_current_release"] == 1
-    )
-    condition_current_release_status = condition_current_release & (
-        df["gb_status"] != "coming_soon"
-    )
-    logger.info(
-        f"Released current-release -> coming_soon updates: {condition_current_release_status.sum()}"
-    )
+    condition_current_release = (df["status"] == "Released") & (df["is_current_release"] == 1)
+    condition_current_release_status = condition_current_release & (df["gb_status"] != "coming_soon")
+    logger.info(f"Released current-release -> coming_soon updates: {condition_current_release_status.sum()}")
     df.loc[condition_current_release_status, "gb_status_new"] = "coming_soon"
     df.loc[condition_current_release, "release_date_new"] = df.loc[
         condition_current_release, "release_date_production"
     ]
-    df.loc[condition_current_release_status, "date_status_update_new"] = (
-        pd.Timestamp.today().normalize()
-    )
+    df.loc[condition_current_release_status, "date_status_update_new"] = pd.Timestamp.today().normalize()
     df.loc[condition_current_release, "release_type_new"] = "beta"
 
     condition_older_release = (df["status"] == "Released") & older_release
-    condition_older_release_status = condition_older_release & (
-        df["gb_status"] != "live"
-    )
-    logger.info(
-        f"Released older-release -> live updates: {condition_older_release_status.sum()}"
-    )
+    condition_older_release_status = condition_older_release & (df["gb_status"] != "live")
+    logger.info(f"Released older-release -> live updates: {condition_older_release_status.sum()}")
     df.loc[condition_older_release_status, "gb_status_new"] = "live"
     df.loc[condition_older_release, "release_date_new"] = df.loc[
         condition_older_release, "release_date_production"
     ]
-    df.loc[condition_older_release_status, "date_status_update_new"] = (
-        pd.Timestamp.today().normalize()
-    )
+    df.loc[condition_older_release_status, "date_status_update_new"] = pd.Timestamp.today().normalize()
     df.loc[condition_older_release, "release_type_new"] = "beta"
 
     # 3. Live but missing release_date
@@ -231,14 +206,12 @@ def get_status_updates(merged_df: pd.DataFrame) -> pd.DataFrame:
     ]
 
     # 5. Processing/Submitted -> handed_over
-    condition_handed_over = df["status"].isin(
-        ["Processed", "Processing", "Submitted"]
-    ) & (df["gb_status"] != "handed_over")
+    condition_handed_over = df["status"].isin(["Processed", "Processing", "Submitted"]) & (
+        df["gb_status"] != "handed_over"
+    )
     logger.info(f"Handed_over updates: {condition_handed_over.sum()}")
     df.loc[condition_handed_over, "gb_status_new"] = "handed_over"
-    df.loc[condition_handed_over, "date_status_update_new"] = (
-        pd.Timestamp.today().normalize()
-    )
+    df.loc[condition_handed_over, "date_status_update_new"] = pd.Timestamp.today().normalize()
 
     # 6-7. last_genebuild_update corrections for live and handed_over rows
     condition_missing_update = (
@@ -246,9 +219,7 @@ def get_status_updates(merged_df: pd.DataFrame) -> pd.DataFrame:
         & df["last_genebuild_update_registry"].isna()
         & df["last_genebuild_update_production"].notna()
     )
-    logger.info(
-        f"Missing last_genebuild_update to fill: {condition_missing_update.sum()}"
-    )
+    logger.info(f"Missing last_genebuild_update to fill: {condition_missing_update.sum()}")
     df.loc[condition_missing_update, "last_genebuild_update_new"] = df.loc[
         condition_missing_update, "last_genebuild_update_production"
     ]
@@ -257,10 +228,7 @@ def get_status_updates(merged_df: pd.DataFrame) -> pd.DataFrame:
         df["gb_status_new"].isin(["live", "handed_over"])
         & df["last_genebuild_update_registry"].notna()
         & df["last_genebuild_update_production"].notna()
-        & (
-            df["last_genebuild_update_registry"]
-            != df["last_genebuild_update_production"]
-        )
+        & (df["last_genebuild_update_registry"] != df["last_genebuild_update_production"])
     )
     logger.info(f"last_genebuild_update mismatches: {condition_mismatch_update.sum()}")
     df.loc[condition_mismatch_update, "last_genebuild_update_new"] = df.loc[
@@ -269,17 +237,12 @@ def get_status_updates(merged_df: pd.DataFrame) -> pd.DataFrame:
 
     # 8. Live but missing genebuild_version
     condition_missing_genebuild_version = (
-        (df["gb_status_new"] == "live")
-        & df["genebuild_version"].isna()
-        & df["gb_v_production"].notna()
+        (df["gb_status_new"] == "live") & df["genebuild_version"].isna() & df["gb_v_production"].notna()
     )
-    logger.info(
-        f"Missing genebuild_version to fill: {condition_missing_genebuild_version.sum()}"
-    )
+    logger.info(f"Missing genebuild_version to fill: {condition_missing_genebuild_version.sum()}")
     df.loc[condition_missing_genebuild_version, "genebuild_version_new"] = df.loc[
         condition_missing_genebuild_version, "gb_v_production"
     ]
-
 
     # ---- Determine changes ----
     status_changed = df["gb_status"] != df["gb_status_new"]
@@ -288,10 +251,7 @@ def get_status_updates(merged_df: pd.DataFrame) -> pd.DataFrame:
         | (df["release_date_new"] == df["release_date_registry"])
     )
     update_changed = ~(
-        (
-            df["last_genebuild_update_new"].isna()
-            & df["last_genebuild_update_registry"].isna()
-        )
+        (df["last_genebuild_update_new"].isna() & df["last_genebuild_update_registry"].isna())
         | (df["last_genebuild_update_new"] == df["last_genebuild_update_registry"])
     )
     update_version = ~(
@@ -299,9 +259,7 @@ def get_status_updates(merged_df: pd.DataFrame) -> pd.DataFrame:
         | (df["genebuild_version_new"] == df["genebuild_version"])
     )
 
-    updated_df = df[
-        status_changed | release_changed | update_changed | update_version
-    ].copy()
+    updated_df = df[status_changed | release_changed | update_changed | update_version].copy()
     logger.info(f"Total rows requiring updates: {len(updated_df)}")
 
     updated_df = updated_df[
@@ -321,7 +279,7 @@ def get_status_updates(merged_df: pd.DataFrame) -> pd.DataFrame:
     return updated_df
 
 
-def update_genebuild_status(updated_df:pd.DataFrame, password:str) -> None:
+def update_genebuild_status(updated_df: pd.DataFrame, db: MySQLConfig) -> None:
     """
     Update the genebuild_status table with new statuses, dates info.
     Logs a summary of which columns were updated.
@@ -336,11 +294,11 @@ def update_genebuild_status(updated_df:pd.DataFrame, password:str) -> None:
         password: MySQL connection info
     """
     connection = pymysql.connect(
-        host="mysql-ens-genebuild-prod-1",
-        user="ensadmin",
-        password=password,
-        port=4527,
-        database="gb_assembly_metadata",
+        host=db.host,
+        user=db.user,
+        password=db.password,
+        port=db.port,
+        database=db.database,
         autocommit=True,
     )
 
@@ -385,9 +343,7 @@ def update_genebuild_status(updated_df:pd.DataFrame, password:str) -> None:
                         update_counts[db_col] += 1
 
                 if not set_clauses:
-                    logger.info(
-                        f"No fields to update for genebuild_status_id {genebuild_status_id}"
-                    )
+                    logger.info(f"No fields to update for genebuild_status_id {genebuild_status_id}")
                     continue
 
                 sql = f"""
@@ -416,11 +372,11 @@ def update_genebuild_status(updated_df:pd.DataFrame, password:str) -> None:
         connection.close()
 
 
-def main(password:str, test:bool, apply_method:str) -> None:
+def main(registry_db: MySQLConfig, production_db: MySQLConfig, test: bool, apply_method: str) -> None:
 
     logger.info("Only using the new registry.")
     logger.info("Fetching genebuild status from new registry.")
-    gb_status = get_genebuild_status()
+    gb_status = get_genebuild_status(registry_db)
 
     # Make sure we have a 'gca_accession' column
     if "gca_accession" not in gb_status.columns:
@@ -432,9 +388,9 @@ def main(password:str, test:bool, apply_method:str) -> None:
     if len(gca_tuple) == 1:
         gca_tuple = (gca_tuple[0],)
 
-    logger.info(f"Getting GCA status from production DB.")
+    logger.info("Getting GCA status from production DB.")
     logger.info(f"Looking for {len(gca_tuple)} accessions in production DB")
-    production_status = check_status_production_db(gca_tuple)
+    production_status = check_status_production_db(gca_tuple, production_db)
 
     # Ensure consistent column names
     if "gca_accession" not in production_status.columns:
@@ -442,10 +398,8 @@ def main(password:str, test:bool, apply_method:str) -> None:
         return
 
     # Add missing method for live and handed over records
-    logger.info(f"Looking for missing methods")
-    missing_method = add_missing_methods(
-        gb_status, production_status, apply_method, password
-    )
+    logger.info("Looking for missing methods")
+    missing_method = add_missing_methods(gb_status, production_status, apply_method, registry_db)
 
     if production_status.empty:
         logger.warning("No production status found. Skipping merge and updates.")
@@ -461,15 +415,11 @@ def main(password:str, test:bool, apply_method:str) -> None:
         dups = gb_status.groupby(merge_keys).size()
         if (dups > 1).any():
             logger.error("Duplicate registry records detected: %s", dups[dups > 1])
-            raise ValueError(
-                "Registry contains non-unique keys for GCA/method/version."
-            )
+            raise ValueError("Registry contains non-unique keys for GCA/method/version.")
 
         prod_dups = production_status.groupby(merge_keys).size()
         if (prod_dups > 1).any():
-            logger.error(
-                "Duplicate production records detected: %s", prod_dups[prod_dups > 1]
-            )
+            logger.error("Duplicate production records detected: %s", prod_dups[prod_dups > 1])
             raise ValueError("Production DB contains ambiguous records.")
 
         logger.info("Merging registry and production dataframes.")
@@ -486,27 +436,18 @@ def main(password:str, test:bool, apply_method:str) -> None:
 
     if not test:
         logger.info("Changes found.")
-        logger.info(
-            "Annotations that are updating:\n%s", updates.to_string(index=False)
-        )
-        update_genebuild_status(updates, password)
+        logger.info("Annotations that are updating:\n%s", updates.to_string(index=False))
+        update_genebuild_status(updates, registry_db)
     else:
         logger.info("Test mode: no updates applied.")
-        logger.info(
-            "Annotations that would be updated:\n%s", updates.to_string(index=False)
-        )
+        logger.info("Annotations that would be updated:\n%s", updates.to_string(index=False))
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(
-        description="Update genebuild_status table from production DB."
-    )
-    parser.add_argument(
-        "-p", "--password", required=True, help="MySQL password for write user"
-    )
-    parser.add_argument(
-        "-t", "--test", action="store_true", help="Run in test mode (no DB updates)"
-    )
+    parser = argparse.ArgumentParser(description="Update genebuild_status table from production DB.")
+    add_mysql_arguments(parser, "registry", "Registry")
+    add_mysql_arguments(parser, "production", "Production")
+    parser.add_argument("-t", "--test", action="store_true", help="Run in test mode (no DB updates)")
     parser.add_argument(
         "-am",
         "--apply_method",
@@ -516,4 +457,9 @@ if __name__ == "__main__":
 
     args = parser.parse_args()
 
-    main(args.password, args.test, args.apply_method)
+    main(
+        mysql_config_from_args(args, "registry"),
+        mysql_config_from_args(args, "production"),
+        args.test,
+        args.apply_method,
+    )
