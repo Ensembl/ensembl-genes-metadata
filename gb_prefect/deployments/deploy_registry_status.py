@@ -5,15 +5,15 @@ from prefect.schedules import Cron
 
 CHECKOUT = "/hps/software/users/ensembl/genebuild/lazar/ensembl-genes-metadata"
 POOL = "lazar-update"
-VENV = "/hps/nobackup/flicek/ensembl/genebuild/lazar/prefect/.venvv"
-REGISTRY_CREDENTIALS_FILE = "/hps/nobackup/flicek/ensembl/genebuild/lazar/prefect/configs/registry_db.conf"
+VENV = "/hps/nobackup/flicek/ensembl/genebuild/lazar/prefect/.venv"
+REGISTRY_CREDENTIALS_FILE = "/nfs/production/flicek/ensembl/genebuild/lazar/prefect/configs/registry_db.conf"
 PRODUCTION_CREDENTIALS_FILE = (
-    "/hps/nobackup/flicek/ensembl/genebuild/lazar/prefect/configs/production_db.conf"
+    "/nfs/production/flicek/ensembl/genebuild/lazar/prefect/configs/production_db.conf"
 )
 LOG_FILE = (
-    "/hps/nobackup/flicek/ensembl/genebuild/lazar/prefect/log/" "registry_status_update_{date}_{time}.log"
+    "/nfs/production/flicek/ensembl/genebuild/lazar/prefect/log/" "registry_status_update_{date}_{time}.log"
 )
-SLURM_DIR = "/hps/nobackup/flicek/ensembl/genebuild/lazar/prefect"
+SLURM_DIR = "/nfs/production/flicek/ensembl/genebuild/lazar/prefect"
 
 flow.from_source(
     source=CHECKOUT,
