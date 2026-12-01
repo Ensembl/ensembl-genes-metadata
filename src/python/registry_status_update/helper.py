@@ -1,4 +1,5 @@
 from dataclasses import dataclass
+from typing import Optional
 
 import pymysql
 from logger_settings import get_logger
@@ -10,17 +11,22 @@ logger = get_logger(__name__)
 class MySQLConfig:
     host: str
     user: str
-    password: str
+    password: Optional[str]
     port: int
     database: str
 
 
-def add_mysql_arguments(parser, prefix: str, description: str) -> None:
+def add_mysql_arguments(parser, prefix: str, description: str, password_required: bool = True) -> None:
     """Add required command-line options for one MySQL connection."""
     option = f"{prefix}-"
     parser.add_argument(f"--{option}host", required=True, help=f"{description} MySQL host")
     parser.add_argument(f"--{option}user", required=True, help=f"{description} MySQL user")
-    parser.add_argument(f"--{option}password", required=True, help=f"{description} MySQL password")
+    parser.add_argument(
+        f"--{option}password",
+        required=password_required,
+        default=None,
+        help=f"{description} MySQL password",
+    )
     parser.add_argument(
         f"--{option}port", required=True, type=int, help=f"{description} MySQL port"
     )
@@ -38,7 +44,9 @@ def mysql_config_from_args(args, prefix: str) -> MySQLConfig:
     )
 
 
-def mysql_fetch_data(query: str, host: str, user: str, password: str, port: int, database: str) -> list[dict]:
+def mysql_fetch_data(
+    query: str, host: str, user: str, password: Optional[str], port: int, database: str
+) -> list[dict]:
     """
     Execute a MySQL query and return the results as a list of dictionaries.
 
@@ -71,4 +79,4 @@ def mysql_fetch_data(query: str, host: str, user: str, password: str, port: int,
 
     except pymysql.MySQLError as e:
         logger.error(f"MySQL error: {e}")
-        return []
+        raise

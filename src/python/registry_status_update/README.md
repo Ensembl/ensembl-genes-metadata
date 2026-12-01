@@ -55,11 +55,15 @@ Ensures uniform formatting of info, warning, and error messages during registry 
 
 ## Arguments (`update_annotation_status.py` and `no_version.py`)
 
-Both scripts require connection details for the registry and production databases:
+`update_annotation_status.py` uses separate registry read and write connections.
+The registry read and production connections do not require passwords; only the
+registry write connection requires one:
 
-`--registry-host`, `--registry-user`, `--registry-password`, `--registry-port`, `--registry-database`
+`--registry-read-host`, `--registry-read-user`, `--registry-read-port`, `--registry-read-database`
 
-`--production-host`, `--production-user`, `--production-password`, `--production-port`, `--production-database`
+`--registry-write-host`, `--registry-write-user`, `--registry-write-password`, `--registry-write-port`, `--registry-write-database`
+
+`--production-host`, `--production-user`, `--production-port`, `--production-database`
 
 The remaining options are script-specific flags such as `--test` and `--apply_method`.
 Passwords are accepted as command-line values because the scripts are command-line tools; use your shell's secret-handling facilities if process-list or shell-history exposure is a concern.

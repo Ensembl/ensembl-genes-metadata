@@ -88,6 +88,7 @@ def check_status_production_db(gca_tuple, db: MySQLConfig):
             password=db.password,
         )
         production_status = pd.DataFrame(production_status)
+        logger.info("Fetched production rows; reshaping attribute values.")
         # If the DataFrame is empty, return an empty standardized DataFrame
         if production_status.empty:
             logger.info("No production entries found, returning empty DataFrame.")
@@ -119,8 +120,12 @@ def check_status_production_db(gca_tuple, db: MySQLConfig):
             columns="attribute_id",
             values="value",
             aggfunc="first",
-            dropna=False,
+            # Keep only combinations present in the query result. With
+            # dropna=False pandas can materialise a Cartesian product across
+            # all index levels and exhaust the Slurm memory allocation.
+            dropna=True,
         ).reset_index()
+        logger.info("Finished reshaping production status data.")
 
         # Optional: rename columns for clarity
         pivoted = pivoted.rename(
@@ -151,7 +156,7 @@ def check_status_production_db(gca_tuple, db: MySQLConfig):
 
     except pymysql.Error as err:
         logger.error("MySQL error: %s", err)
-        return
+        raise
 
 
 if __name__ == "__main__":

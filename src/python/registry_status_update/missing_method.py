@@ -36,6 +36,7 @@ def add_missing_methods(
     logger.info(f"Filled missing annotation_method for {len(updated_df)} rows")
 
     if apply_method and not updated_df.empty:
+        connection = None
         try:
             connection = pymysql.connect(
                 host=db.host,
@@ -43,7 +44,7 @@ def add_missing_methods(
                 password=db.password,
                 port=db.port,
                 database=db.database,
-                autocommit=True,
+                autocommit=False,
             )
 
             with connection.cursor() as cursor:
@@ -55,14 +56,17 @@ def add_missing_methods(
                     """
                     cursor.execute(sql, (row["annotation_method_new"], row["genebuild_status_id"]))
 
+            connection.commit()
             logger.info(f"Updated {len(updated_df)} genebuild_status rows in the database")
 
         except pymysql.Error as e:
+            connection.rollback()
             logger.error(f"MySQL error: {e}")
             raise
 
         finally:
-            connection.close()
+            if connection is not None:
+                connection.close()
     else:
         logger.info("No method updates applied.")
         if not updated_df.empty:

@@ -49,8 +49,13 @@ import argparse
 
 import pandas as pd
 import pymysql
-from helper import MySQLConfig, add_mysql_arguments, mysql_config_from_args, mysql_fetch_data
-from logger_settings import get_logger
+from helper import (
+    MySQLConfig,
+    add_mysql_arguments,
+    mysql_config_from_args,
+    mysql_fetch_data,
+)
+from logger_settings import configure_log_file, get_logger
 from missing_method import add_missing_methods
 from production_check import check_status_production_db
 
@@ -86,7 +91,7 @@ def get_genebuild_status(db: MySQLConfig) -> dict:
             user=db.user,
             port=db.port,
             database=db.database,
-            password=db.password,
+            password="",
         )
 
         logger.info(f"Found {len(gb_status)} entries in genebuild_status table.")
@@ -95,7 +100,7 @@ def get_genebuild_status(db: MySQLConfig) -> dict:
 
     except pymysql.Error as err:
         logger.error("MySQL error: %s", err)
-        return
+        raise
 
 
 def get_status_updates(merged_df: pd.DataFrame) -> pd.DataFrame:
@@ -299,7 +304,7 @@ def update_genebuild_status(updated_df: pd.DataFrame, db: MySQLConfig) -> None:
         password=db.password,
         port=db.port,
         database=db.database,
-        autocommit=True,
+        autocommit=False,
     )
 
     # Track counts per column for summary
@@ -358,6 +363,8 @@ def update_genebuild_status(updated_df: pd.DataFrame, db: MySQLConfig) -> None:
                     f"Updated genebuild_status_id {genebuild_status_id} with fields: {', '.join(updated_cols)}"
                 )
 
+        connection.commit()
+
         # Summary log
         logger.info(f"Finished updating {len(updated_df)} genebuild_status rows.")
         logger.info("Update summary per column:")
@@ -365,6 +372,7 @@ def update_genebuild_status(updated_df: pd.DataFrame, db: MySQLConfig) -> None:
             logger.info(f"  {col}: {count} rows updated")
 
     except pymysql.Error as e:
+        connection.rollback()
         logger.error("MySQL error: %s", e)
         raise
 
@@ -372,16 +380,26 @@ def update_genebuild_status(updated_df: pd.DataFrame, db: MySQLConfig) -> None:
         connection.close()
 
 
-def main(registry_db: MySQLConfig, production_db: MySQLConfig, test: bool, apply_method: str) -> None:
+def main(
+    registry_read_db: MySQLConfig,
+    registry_write_db: MySQLConfig,
+    production_db: MySQLConfig,
+    test: bool,
+    apply_method: bool,
+    log_file: str | None = None,
+) -> dict[str, pd.DataFrame]:
+
+    if log_file:
+        configure_log_file(log_file)
 
     logger.info("Only using the new registry.")
     logger.info("Fetching genebuild status from new registry.")
-    gb_status = get_genebuild_status(registry_db)
+    gb_status = get_genebuild_status(registry_read_db)
 
     # Make sure we have a 'gca_accession' column
     if "gca_accession" not in gb_status.columns:
         logger.error("No 'gca_accession' column found in registry data.")
-        return
+        return {}
 
     # Convert GCAs to tuple for SQL IN clause
     gca_tuple = tuple(gb_status["gca_accession"].unique())
@@ -395,11 +413,13 @@ def main(registry_db: MySQLConfig, production_db: MySQLConfig, test: bool, apply
     # Ensure consistent column names
     if "gca_accession" not in production_status.columns:
         logger.error("Expected columns missing from production DB query.")
-        return
+        return {}
 
     # Add missing method for live and handed over records
     logger.info("Looking for missing methods")
-    missing_method = add_missing_methods(gb_status, production_status, apply_method, registry_db)
+    missing_method = add_missing_methods(
+        gb_status, production_status, apply_method and not test, registry_write_db
+    )
 
     if production_status.empty:
         logger.warning("No production status found. Skipping merge and updates.")
@@ -437,16 +457,22 @@ def main(registry_db: MySQLConfig, production_db: MySQLConfig, test: bool, apply
     if not test:
         logger.info("Changes found.")
         logger.info("Annotations that are updating:\n%s", updates.to_string(index=False))
-        update_genebuild_status(updates, registry_db)
+        update_genebuild_status(updates, registry_write_db)
     else:
         logger.info("Test mode: no updates applied.")
         logger.info("Annotations that would be updated:\n%s", updates.to_string(index=False))
 
+    return {
+        "status_updates": updates,
+        "method_updates": missing_method,
+    }
+
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Update genebuild_status table from production DB.")
-    add_mysql_arguments(parser, "registry", "Registry")
-    add_mysql_arguments(parser, "production", "Production")
+    add_mysql_arguments(parser, "registry_read", "Registry read-only", password_required=False)
+    add_mysql_arguments(parser, "registry_write", "Registry write")
+    add_mysql_arguments(parser, "production", "Production read-only", password_required=False)
     parser.add_argument("-t", "--test", action="store_true", help="Run in test mode (no DB updates)")
     parser.add_argument(
         "-am",
@@ -454,12 +480,15 @@ if __name__ == "__main__":
         action="store_true",
         help="Apply method updates (default is stop)",
     )
+    parser.add_argument("--log-file", help="Path where the run log should be written")
 
     args = parser.parse_args()
 
     main(
-        mysql_config_from_args(args, "registry"),
+        mysql_config_from_args(args, "registry_read"),
+        mysql_config_from_args(args, "registry_write"),
         mysql_config_from_args(args, "production"),
         args.test,
         args.apply_method,
+        args.log_file,
     )
