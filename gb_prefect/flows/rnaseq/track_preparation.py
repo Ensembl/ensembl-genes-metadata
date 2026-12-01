@@ -11,6 +11,7 @@ from gb_prefect.models.evidence import EvidenceKind, EvidenceJob, EvidenceStatus
 from gb_prefect.models.pipeline_options import TaskRunOptions
 from gb_prefect.pipelines.rnaseq_evidence import track_preparation_run
 from gb_prefect.tasks.nextflow import run_nextflow_pipeline
+from gb_prefect.tasks.rnaseq_cleanup import cleanup_nextflow_work_dir
 from gb_prefect.utils.enscode_utils import resolve_enscode
 
 
@@ -28,6 +29,7 @@ def rnaseq_track_preparation_flow(
     enscode: Optional[str] = None,
     dry_run: bool = False,
     create_artifact: bool = True,
+    track_stage: str = "run",
 ):
     """Run track preparation for one planner-generated JSON job record.
 
@@ -35,6 +37,8 @@ def rnaseq_track_preparation_flow(
     adds Nextflow ``-resume`` and reuses completed entity work.
     """
     job = _load_job(job_file)
+    if job.track_stage != track_stage:
+        raise ValueError(f"Job {job.job_id} has track_stage={job.track_stage!r}, expected {track_stage}")
     flow_id = str(flow_run.id) if flow_run.id else None
     if not dry_run:
         transition_state(job, EvidenceStatus.RUNNING, flow_run_id=flow_id)
@@ -47,4 +51,8 @@ def rnaseq_track_preparation_flow(
         raise
     if not dry_run:
         transition_state(job, EvidenceStatus.SUCCEEDED, flow_run_id=flow_id)
+        try:
+            cleanup_nextflow_work_dir(run)
+        except Exception as err:  # cleanup failure must not invalidate completed pipeline outputs
+            print(f"WARNING: Nextflow succeeded but its work directory needs manual cleanup: {err}")
     return result

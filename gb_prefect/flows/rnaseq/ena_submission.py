@@ -11,6 +11,7 @@ from gb_prefect.models.evidence import EvidenceKind, EvidenceJob, EvidenceStatus
 from gb_prefect.models.pipeline_options import TaskRunOptions
 from gb_prefect.pipelines.rnaseq_evidence import ena_submission_run
 from gb_prefect.tasks.nextflow import run_nextflow_pipeline
+from gb_prefect.tasks.rnaseq_cleanup import cleanup_nextflow_work_dir
 from gb_prefect.utils.credentials_utils import resolve_webin_credentials
 from gb_prefect.utils.enscode_utils import resolve_enscode
 
@@ -51,4 +52,8 @@ def rnaseq_ena_submission_flow(
         raise
     if not dry_run:
         transition_state(job, EvidenceStatus.SUCCEEDED, flow_run_id=flow_id)
+        try:
+            cleanup_nextflow_work_dir(run)
+        except Exception as err:  # cleanup failure must not invalidate completed submission outputs
+            print(f"WARNING: Nextflow succeeded but its work directory needs manual cleanup: {err}")
     return result

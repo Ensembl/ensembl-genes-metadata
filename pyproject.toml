@@ -65,6 +65,7 @@ packages = [
     "gb_prefect.models",
     "gb_prefect.nextflow",
     "gb_prefect.pipelines",
+    "gb_prefect.planners",
     "gb_prefect.worker",
 ]
 

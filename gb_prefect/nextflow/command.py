@@ -89,6 +89,8 @@ def nextflow_args(run: NextflowRun, params_file: Optional[Path], csv_file: Optio
         groups.append(["-params-file", str(params_file)])
     if run.profile:
         groups.append(["-profile", run.profile])
+    if run.work_dir:
+        groups.append(["-work-dir", run.work_dir])
     if run.with_report:
         groups.append(["-with-report"])
     if run.dag_file:

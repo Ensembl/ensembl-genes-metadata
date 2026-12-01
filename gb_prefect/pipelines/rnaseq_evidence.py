@@ -19,14 +19,29 @@ def track_preparation_run(job: EvidenceJob, enscode: str) -> NextflowRun:
         "lts_stage_dir": job.lts_stage_dir,
     }
     params.update(job.extra_params)
+    pipeline = "ensembl-genes-nf/pipelines/track_file_preparation/main.nf"
+    config = "ensembl-genes-nf/pipelines/track_file_preparation/nextflow.config"
+    if job.track_stage == "aggregate":
+        pipeline = "ensembl-genes-nf/pipelines/track_file_aggregation/main.nf"
+        config = "ensembl-genes-nf/pipelines/track_file_aggregation/nextflow.config"
+        params = {
+            "track_manifest": job.track_manifest,
+            "aggregation_manifest": job.aggregation_manifest,
+            "manifest_base_dir": job.manifest_base_dir,
+            "chrom_sizes": job.chrom_sizes,
+            "track_types": job.track_types,
+            "outdir": outdir,
+        }
+        params.update(job.extra_params)
     return NextflowRun(
         name=f"rnaseq_track_{job.gca_accession}",
         enscode=enscode,
-        pipeline="ensembl-genes-nf/pipelines/track_file_preparation/main.nf",
-        config="ensembl-genes-nf/pipelines/track_file_preparation/nextflow.config",
+        pipeline=pipeline,
+        config=config,
         outdir=outdir,
+        work_dir=f"{outdir}/work",
         params={key: value for key, value in params.items() if value is not None},
-        profile=job.nextflow_profile,
+        profile=job.nextflow_profile or "slurm",
         with_report=True,
         dag_file="rnaseq_track_dag_%Y%m%d-%H%M%S.mmd",
     )
@@ -65,6 +80,7 @@ def ena_submission_run(
         pipeline="ensembl-genes-nf/pipelines/ena_submit/main.nf",
         config="ensembl-genes-nf/pipelines/ena_submit/nextflow.config",
         outdir=outdir,
+        work_dir=f"{outdir}/work",
         params={key: value for key, value in params.items() if value is not None},
         profile=job.nextflow_profile,
         secret_store={"ENA_WEBIN_PASSWORD": webin_password} if webin_password else {},

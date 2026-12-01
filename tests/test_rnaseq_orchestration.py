@@ -1,11 +1,13 @@
 import json
 import stat
+import asyncio
 from types import SimpleNamespace
 from pathlib import Path
 
 import pytest
 
 from gb_prefect.flows.rnaseq.dispatch import rnaseq_evidence_dispatch_flow
+from gb_prefect.flows.rnaseq import release as release_flow
 from gb_prefect.flows.rnaseq.ena_submission import rnaseq_ena_submission_flow
 from gb_prefect.flows.rnaseq.track_preparation import rnaseq_track_preparation_flow
 from gb_prefect.models.evidence import (
@@ -157,3 +159,132 @@ def test_real_dispatch_requires_webin_user_for_ena_jobs(tmp_path):
 
     with pytest.raises(ValueError, match="webin_user is required"):
         rnaseq_evidence_dispatch_flow.fn(str(manifest), dry_run=False, max_jobs_per_kind=1)
+
+
+def test_release_flow_gates_aggregates_json_and_staging(tmp_path, monkeypatch):
+    release_file = tmp_path / "release.json"
+    release_file.write_text(json.dumps({
+        "release_id": "test-release",
+        "run_track_job_file": "/tmp/run.json",
+        "aggregate_track_job_file": "/tmp/aggregate.json",
+        "ena_job_file": "/tmp/ena.json",
+        "selected_runs": "/tmp/selected.tsv",
+        "run_to_tissue": "/tmp/tissue.tsv",
+        "run_manifest": "/tmp/run.tsv",
+        "aggregate_manifest": "/tmp/aggregate.tsv",
+        "chrom_sizes": "/tmp/chrom.sizes",
+        "datacheck_command": ["check", "run", "{report}"],
+        "aggregate_datacheck_command": ["check", "aggregate", "{report}"],
+        "release_datacheck_command": ["check", "release", "{report}"],
+        "handover_command": ["handover", "{handover_json}"],
+        "run_report": str(tmp_path / "run-report.json"),
+        "aggregate_report": str(tmp_path / "aggregate-report.json"),
+        "handover_json": str(tmp_path / "handover.json"),
+        "handover_report": str(tmp_path / "handover-report.json"),
+        "release_report": str(tmp_path / "release-report.json"),
+        "stage_files": [],
+        "lts_stage_dir": str(tmp_path / "lts"),
+    }), encoding="utf-8")
+    events = []
+
+    async def fake_child(deployment, _job_file, **_kwargs):
+        events.append(("child", deployment))
+
+    def fake_check(command, label):
+        events.append(("check", label))
+
+    monkeypatch.setattr(release_flow, "_run_child", fake_child)
+    monkeypatch.setattr(release_flow, "_run_check", fake_check)
+    monkeypatch.setattr(release_flow, "_stage_verified_files", lambda _release: events.append(("stage", "lts")) or [])
+
+    result = asyncio.run(release_flow.rnaseq_transcriptomic_release_flow.fn(
+        str(release_file),
+        run_track_deployment="run",
+        aggregate_deployment="aggregate",
+        ena_deployment="ena",
+        webin_user="Webin-test",
+    ))
+
+    assert {item[1] for item in events[:2]} == {"run", "ena"}
+    assert events[2:] == [
+        ("check", "run-level DataChecks"),
+        ("child", "aggregate"),
+        ("check", "aggregate DataChecks"),
+        ("check", "handover JSON generation"),
+        ("check", "final release DataChecks"),
+        ("stage", "lts"),
+    ]
+    assert result["status"] == "staged_for_review"
+
+
+def test_release_flow_does_not_start_aggregates_when_run_gate_fails(tmp_path, monkeypatch):
+    release_file = tmp_path / "release.json"
+    release_file.write_text(json.dumps({
+        "release_id": "failed-run-gate",
+        "run_track_job_file": "/tmp/run.json",
+        "aggregate_track_job_file": "/tmp/aggregate.json",
+        "ena_job_file": "/tmp/ena.json",
+        "selected_runs": "/tmp/selected.tsv",
+        "run_to_tissue": "/tmp/tissue.tsv",
+        "run_manifest": "/tmp/run.tsv",
+        "aggregate_manifest": "/tmp/aggregate.tsv",
+        "chrom_sizes": "/tmp/chrom.sizes",
+        "datacheck_command": [],
+        "aggregate_datacheck_command": [],
+        "release_datacheck_command": [],
+        "handover_command": [],
+        "run_report": "/tmp/run-report.json",
+        "aggregate_report": "/tmp/aggregate-report.json",
+        "handover_json": "/tmp/handover.json",
+        "handover_report": "/tmp/handover-report.json",
+        "release_report": "/tmp/release-report.json",
+        "stage_files": [],
+        "lts_stage_dir": str(tmp_path / "lts"),
+    }), encoding="utf-8")
+    events = []
+
+    async def fake_child(deployment, _job_file, **_kwargs):
+        events.append(("child", deployment))
+
+    def fail_run_check(_command, label):
+        events.append(("check", label))
+        raise RuntimeError("run check failed")
+
+    monkeypatch.setattr(release_flow, "_run_child", fake_child)
+    monkeypatch.setattr(release_flow, "_run_check", fail_run_check)
+    with pytest.raises(RuntimeError, match="run check failed"):
+        asyncio.run(release_flow.rnaseq_transcriptomic_release_flow.fn(
+            str(release_file), "run", "aggregate", "ena", "Webin-test"
+        ))
+
+    assert ("check", "run-level DataChecks") in events
+    assert ("child", "aggregate") not in events
+    assert ("stage", "lts") not in events
+
+
+def test_lts_staging_copies_only_contract_and_manifest_products(tmp_path):
+    product = tmp_path / "one.bw"
+    product.write_bytes(b"verified BigWig bytes")
+    run_manifest = tmp_path / "run.tsv"
+    run_manifest.write_text(
+        "entity_id\ttrack_file\nRUN1\t" + str(product) + "\n", encoding="utf-8"
+    )
+    aggregate_manifest = tmp_path / "aggregate.tsv"
+    aggregate_manifest.write_text("entity_id\ttrack_file\n", encoding="utf-8")
+    contract_file = tmp_path / "handover.json"
+    contract_file.write_text("[]\n", encoding="utf-8")
+    destination = tmp_path / "lts"
+
+    copied = release_flow._stage_verified_files({
+        "release_id": "stage-test",
+        "run_manifest": str(run_manifest),
+        "aggregate_manifest": str(aggregate_manifest),
+        "stage_files": [str(contract_file)],
+        "lts_stage_dir": str(destination),
+    })
+
+    assert (destination / "tracks" / product.name).read_bytes() == product.read_bytes()
+    marker = json.loads((destination / "release.complete").read_text(encoding="utf-8"))
+    assert marker["release_id"] == "stage-test"
+    assert "tracks/one.bw" in marker["files"]
+    assert str(destination / "handover.json") in copied

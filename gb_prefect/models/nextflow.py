@@ -31,6 +31,7 @@ class NextflowRun:  # pylint: disable=too-many-instance-attributes
         enscode: Resolved ENSCODE directory.
         pipeline: Path of the pipeline's main.nf, relative to enscode.
         outdir: Launch directory of the run
+        work_dir: Optional, isolated Nextflow work directory (-work-dir).
         params: Pipeline parameters passed on the command line.
         secret_params: Sensitive parameters.
         secret_store: Sensitive values written to a private Nextflow secrets store.
@@ -67,6 +68,7 @@ class NextflowRun:  # pylint: disable=too-many-instance-attributes
     metro_map: Optional[str] = None
     resume: bool = False
     fail_on_ignored_errors: bool = True
+    work_dir: Optional[str] = None
 
     def __post_init__(self) -> None:
         """Reject a relative outdir, and a parameter given twice: Nextflow would silently pick one.
@@ -78,6 +80,10 @@ class NextflowRun:  # pylint: disable=too-many-instance-attributes
         # and DAG paths built from it a second time, under itself.
         if not Path(self.outdir).is_absolute():
             raise ValueError(f"outdir must be an absolute path: {self.outdir}")
+        if self.work_dir is not None:
+            work_dir = Path(self.work_dir)
+            if not work_dir.is_absolute() or work_dir == Path(work_dir.anchor):
+                raise ValueError(f"work_dir must be a non-root absolute path: {self.work_dir}")
         overlap = set(self.params) & set(self.secret_params)
         if overlap:
             raise ValueError(f"Parameter(s) in both params and secret_params: {sorted(overlap)}")
