@@ -73,6 +73,12 @@ This installs `gb_prefect` as part of the `ensembl-genes-metadata` package (see 
 | `busco_dispatch_flow` | [flows/statistics/gb_busco_dispatch.py](flows/statistics/gb_busco_dispatch.py) | `busco_gca_flow` | Trigger `busco_gca_flow` for each GCA of a CSV (`gca,taxon_id,busco_dataset`) |
 | `busco_dispatch_from_list_flow` | [flows/statistics/gb_busco_dispatch_from_list.py](flows/statistics/gb_busco_dispatch_from_list.py) | `busco_gca_flow` | Trigger `busco_gca_flow` for GCAs given as a list or a file |
 | `busco_dispatch_automatic_flow` | [flows/statistics/gb_busco_dispatch_automatic.py](flows/statistics/gb_busco_dispatch_automatic.py) | `busco_gca_flow` | Pick pending BUSCO candidates from the registry, sized to the BUSCO pool's free slots |
+| `rnaseq_track_preparation_flow` | [flows/rnaseq/track_preparation.py](flows/rnaseq/track_preparation.py) | `ensembl-genes-nf/pipelines/track_file_preparation` | Run browser-track preparation for one explicit GCA/release job |
+| `rnaseq_aggregate_track_preparation_flow` | [flows/rnaseq/aggregate_track_preparation.py](flows/rnaseq/aggregate_track_preparation.py) | `ensembl-genes-nf/pipelines/track_file_aggregation` | Aggregate run tracks using an explicit reviewed membership manifest |
+| `rnaseq_transcriptomic_release_flow` | [flows/rnaseq/release.py](flows/rnaseq/release.py) | RNA-seq track and ENA deployments | Gate checks, handover JSON, and LTS staging for a complete release |
+| `rnaseq_ena_submission_flow` | [flows/rnaseq/ena_submission.py](flows/rnaseq/ena_submission.py) | `ensembl-genes-nf/pipelines/ena_submit` | Submit one explicit GCA/release alignment bundle to ENA |
+| `rnaseq_reviewed_staging_cleanup_flow` | [flows/rnaseq/cleanup.py](flows/rnaseq/cleanup.py) | — | Remove one GCA's staged BAM copies after both outputs are reviewed |
+| `rnaseq_evidence_dispatch_flow` | [flows/rnaseq/dispatch.py](flows/rnaseq/dispatch.py) | the two RNA-seq deployments | Dispatch planned jobs up to each work pool's capacity |
 | `gb_is_reference_flow` | [flows/gb_is_reference.py](flows/gb_is_reference.py) | [src/python/is_reference.py](../src/python/is_reference.py) | Check whether GCA accessions are the NCBI reference assembly for their taxon |
 
 The registry and update flows and `busco_gca_flow` are [Nextflow flows](#nextflow-flows) and `gb_is_reference_flow` is a [script flow](#script-flows); they run on a `slurm-cli` work pool (`genebuild-metadata` and `genebuild-busco`). The BUSCO dispatchers run no Nextflow and use the `genebuild-dispatch` process pool. Every flow's parameters, and their defaults, are in its docstring; the main ones are below.
@@ -300,6 +306,15 @@ For each Nextflow flow run, in its output folder:
 | Prefect markdown artifact | Run summary (status, command, last 300 log lines) in the Prefect UI |
 
 Each deployment's Slurm job also writes, in `<outdir>/slurm_jobs/` (`--job-dir` when deploying): the worker's sbatch script `slurm_cli_<flow run id>.sh` and Slurm's `slurm_<job id>.out` / `.err`. Look there first when a run crashes before the flow starts.
+
+RNA-seq track and ENA runs use a dedicated `<job outdir>/work` via Nextflow `-work-dir`. After
+Nextflow succeeds and the evidence state is recorded as succeeded, Prefect removes only that
+work directory. Failed runs retain it for retry/resume. Published outputs and the run logs,
+reports, manifests, ENA XML, receipts and accessions stay in their normal locations. Staged BAM
+copies are handled separately by the `RNAseq_reviewed_staging_cleanup` deployment: pass both
+job JSON files and `reviewed=true` only after reviewing the track outputs and ENA artifacts.
+The cleanup checks that both job states succeeded and that the staged directory is isolated by
+GCA; it never removes `/lts` source BAMs.
 
 A script flow writes `script_<name>.log` and `script_<name>_command.sh` instead, plus whatever the script itself writes.
 
