@@ -1,3 +1,5 @@
 requests
-pymysql
 tenacity
+numpy
+pandas
+PyMySQL
