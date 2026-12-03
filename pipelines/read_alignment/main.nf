@@ -284,8 +284,8 @@ workflow READ_ALIGNMENT {
 
     def downloadedFastqFiles=DOWNLOAD_FASTQS(genomeAndDataToAlign).fastq_file_output
     .map { meta, reads ->
-        def r1 = reads.find { it.name.endsWith('_1.fastq.gz') }
-        def r2 = reads.find { it.name.endsWith('_2.fastq.gz') }
+        def r1 = reads.find { read -> read.name.endsWith('_1.fastq.gz') }
+        def r2 = reads.find { read -> read.name.endsWith('_2.fastq.gz') }
 
         if (!r1) error "R1 missing for ${meta.run_accession}"
         if (meta.paired && !r2) error "R2 missing for paired run ${meta.run_accession}"
@@ -299,7 +299,7 @@ workflow READ_ALIGNMENT {
         star    : platform == 'illumina'
         minimap : platform in ['pacbio', 'pacbio_smrt', 'ont']
     }
-    def genomeIndexParams = STAR_INDEX_PARAMS(processReads.star).genome_stats_output.view { "PARAMS OUT: $it" }
+    def genomeIndexParams = STAR_INDEX_PARAMS(processReads.star).genome_stats_output.view { value -> "PARAMS OUT: $value" }
     ch_versions_file  = ch_versions_file.mix(STAR_INDEX_PARAMS.out.versions_file)
 
     def genomeIndexShortData = STAR_INDEX_GENOME(genomeIndexParams).genome_index_output
@@ -370,9 +370,9 @@ workflow READ_ALIGNMENT {
         ch_versions_file  = ch_versions_file.mix(indexedMerged.versions_file)
         reportInput=reportInput.mix(indexedMerged.meta_value)
     } else{
-        bamForDownstream = output2process.flatten()
+        bamForDownstream = output2process //.flatten()
         reportInput = reportInput.mix(
-            bamForDownstream.map { meta, _bam -> meta })
+            bamForDownstream.map { meta, _bam, _bai -> meta })
     }
 
     if (params.stranded){
