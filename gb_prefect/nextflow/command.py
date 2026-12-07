@@ -1,11 +1,4 @@
-"""Turn a NextflowRun into what launching it needs -- plain Python, no Prefect, nothing executed here.
-
-- nextflow_argv / nextflow_env: the argument list and extra environment the runner executes
-  (directly, no shell).
-- build_command_script: the same command as a bash script, written next to the run as a record.
-- write_params_file / write_csv_input: the owner-only -params-file and the generated input CSV.
-- secret_strings / redact: what to hide from logs and artifacts.
-"""
+"""Build a NextflowRun's command and input files. No Prefect; nothing is executed here."""
 
 import csv
 import json
@@ -30,7 +23,7 @@ MIN_SECRET_LENGTH = 4
 
 @dataclass(frozen=True)
 class RunPaths:
-    """Files of one run, all inside its outdir and named after it."""
+    """Files of one run, inside its outdir and named after it."""
 
     log: Path
     command_file: Path
@@ -39,7 +32,7 @@ class RunPaths:
 
 
 def run_paths(run: NextflowRun) -> RunPaths:
-    """Return the paths of run's log, command script, params file and input CSV."""
+    """Return the paths of run's files."""
     outdir = Path(run.outdir)
     return RunPaths(
         log=outdir / f"nextflow_{run.name}.log",
@@ -50,7 +43,7 @@ def run_paths(run: NextflowRun) -> RunPaths:
 
 
 def _render_param(key: str, value: Any) -> List[str]:
-    """Render one pipeline parameter as command-line words (empty if it's left out)."""
+    """Render one pipeline parameter as command-line words; empty if left out."""
     if value is None:
         return []
     if value is True:
@@ -68,8 +61,7 @@ def _render_param(key: str, value: Any) -> List[str]:
 def nextflow_args(run: NextflowRun, params_file: Optional[Path], csv_file: Optional[Path]) -> List[List[str]]:
     """Return the nextflow command as groups of words, one group per rendered line.
 
-    params_file and csv_file are passed in rather than derived, so the caller decides whether
-    they exist (e.g. no params file when secret_params is empty).
+    The caller passes params_file and csv_file only if they exist.
     """
     head = ["nextflow"]
     if run.config:
@@ -103,24 +95,19 @@ def nextflow_args(run: NextflowRun, params_file: Optional[Path], csv_file: Optio
 
 
 def nextflow_argv(run: NextflowRun, params_file: Optional[Path], csv_file: Optional[Path]) -> List[str]:
-    """Return the nextflow command as the flat argument list that is executed."""
+    """Return the nextflow command as a flat argument list."""
     return [word for group in nextflow_args(run, params_file, csv_file) for word in group]
 
 
 def nextflow_env(run: NextflowRun) -> Dict[str, str]:
-    """Return the environment variables a run sets on top of the inherited environment."""
+    """Return the variables a run adds to the inherited environment."""
     return {"ENSCODE": run.enscode, "NXF_DISABLE_CHECK_LATEST": "true"}
 
 
 def build_command_script(run: NextflowRun, params_file: Optional[Path], csv_file: Optional[Path]) -> str:
-    """Return a bash script equivalent to the run, kept as a record next to its outputs.
+    """Return a bash script equivalent to the run: a record to read or re-run by hand, not executed.
 
-    The task does not execute this script -- it runs nextflow_argv directly from run.outdir with
-    nextflow_env. The script renders the same directory, environment and arguments, so it can
-    be read in the log and artifact, or re-run by hand (`bash <command file>`) for debugging.
-
-    Every value is shell-quoted. The script never contains secret_params -- only the path of
-    the params file holding them.
+    It holds the path of the params file, never secret_params themselves.
     """
     groups = nextflow_args(run, params_file, csv_file)
     command = " \\\n    ".join(" ".join(shlex.quote(word) for word in group) for group in groups)
@@ -135,11 +122,7 @@ cd {shlex.quote(run.outdir)}
 
 
 def write_params_file(path: Path, secret_params: Mapping[str, Any]) -> None:
-    """Write secret_params as JSON to path, readable by the owner only.
-
-    The file is created with mode 0600, so its content is never readable by anyone else,
-    even briefly; an existing file is truncated and set back to 0600.
-    """
+    """Write secret_params as JSON to path, with mode 0600 from creation (an existing file is reset to it)."""
     path.parent.mkdir(parents=True, exist_ok=True)
     fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
     os.fchmod(fd, 0o600)
@@ -160,14 +143,9 @@ def write_csv_input(path: Path, csv_input: CsvInput) -> None:
 def secret_strings(secret_params: Mapping[str, Any]) -> List[str]:
     """Return the strings to redact from logs for secret_params.
 
-    - every top-level string value (e.g. a whole metadata_params_string);
-    - every top-level dict or list, as JSON (e.g. a dumped asm_metadata);
-    - any nested value under a secret-looking key (see _SECRET_KEY), including inside
-      top-level strings that hold a JSON object.
-
-    Top-level numbers and non-secret nested values (host, port, user) are not collected, and
-    nothing shorter than MIN_SECRET_LENGTH is -- either would replace common text all over the
-    logs. Longest first, so a JSON blob is replaced whole before a password inside it.
+    Top-level strings, dicts and lists (as JSON), plus nested values under secret-looking keys.
+    Numbers, other nested values and anything under MIN_SECRET_LENGTH are left out: redacting them
+    would garble the logs. Longest first, so a JSON blob goes before a password inside it.
     """
     found = set()
 
@@ -196,7 +174,7 @@ def secret_strings(secret_params: Mapping[str, Any]) -> List[str]:
 
 
 def redact(text: str, secrets: List[str]) -> str:
-    """Replace every string in secrets found in text with REDACTED."""
+    """Replace every secret found in text with REDACTED."""
     for secret in secrets:
         text = text.replace(secret, REDACTED)
     return text

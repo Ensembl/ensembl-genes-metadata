@@ -23,11 +23,10 @@ def gb_registry_update_flow(  # pylint: disable=too-many-arguments,too-many-posi
     metadata_secret_block: Optional[str] = None,
     slack_secret_block: Optional[str] = None,
 ):
-    """Run the assembly metadata update Nextflow pipeline for the GCA list (the whole file, as
-    given). See gb_registry_update_by_date_flow for screening by release date instead.
+    """Update the metadata of the GCA accessions listed in a file.
 
-    gca_list must be an absolute path. Output goes to {outdir}/{folder_name}; folder_name
-    defaults to asm_update_<today>.
+    gca_list: absolute path.
+    folder_name: output folder under outdir; default asm_update_<today>.
     """
     # Resolve credentials
     credentials = resolve_credentials(

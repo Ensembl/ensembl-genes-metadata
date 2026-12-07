@@ -1,28 +1,19 @@
-"""Create (or update) the Prefect Secret blocks holding the flows' credentials.
+"""Create or update the Prefect Secret blocks the flows load their credentials from.
 
-Flows load their credentials from these blocks at run time, so the database password and
-Slack token never appear in a deployment's parameters:
-- gb-metadata-db-params (metadata DB): the registry and update flows, busco_gca_flow with
-  update_registry, and the BUSCO dispatchers;
-- gb-slack-params (Slack bot): the update flows, when slack_report is on;
-- nf-metro-token: the nf-metro live-map server's token (--metro-token prompts for it, so it
-  never appears on the command line), used with the Prefect Variable nf-metro-url.
+- gb-metadata-db-params: metadata DB, for the registry, update and BUSCO flows.
+- gb-slack-params: Slack bot, for the update flows' slack_report.
+- nf-metro-token: live-map server token (--metro-token prompts for it); goes with the Prefect
+  Variable nf-metro-url.
 
-Each JSON file is read once, validated, and stored in Prefect; the file itself is not needed
-afterwards (delete it, or keep it somewhere owner-readable only).
-
-Run once when setting up the Prefect server (see the README's "Setting up the Prefect Server"),
-from the repository root with the venv that has gb_prefect installed and PREFECT_API_URL
-pointing at the server:
+Run from the repository root, in the venv with gb_prefect, with PREFECT_API_URL set:
 
     python gb_prefect/setup/create_secrets.py \
         --metadata-json ~/secrets/metadata_params.json \
         --slack-json ~/secrets/slack_params.json
 
-metadata_params.json holds the metadata DB connection, same keys the pipeline expects:
-    {"host": "...", "port": 1234, "user": "...", "password": "...", "database": "..."}
-slack_params.json holds the Slack bot connection:
-    {"slack_bot_token": "xoxb-..."}
+The JSON files are not needed afterwards. Their content:
+    metadata: {"host": "...", "port": 1234, "user": "...", "password": "...", "database": "..."}
+    slack: {"slack_bot_token": "xoxb-..."}
 """
 
 import argparse
@@ -37,14 +28,14 @@ from gb_prefect.utils.metro_utils import METRO_TOKEN_SECRET_BLOCK
 
 
 def save_secret_from_json(json_path: str, block_name: str, overwrite: bool) -> None:
-    """Validate a JSON file and store its content as a Prefect Secret block."""
+    """Validate a JSON file and store it as a Prefect Secret block."""
     value = json.loads(Path(json_path).expanduser().read_text(encoding="utf-8"))
     Secret(value=value).save(block_name, overwrite=overwrite)
     print(f"Saved Secret block '{block_name}' with keys: {sorted(value)}")
 
 
 def save_metro_token(block_name: str, overwrite: bool) -> None:
-    """Prompt for the nf-metro server's token (not echoed) and store it as a Prefect Secret block."""
+    """Prompt for the nf-metro token (not echoed) and store it as a Prefect Secret block."""
     token = getpass.getpass("nf-metro token: ").strip()
     if not token:
         raise SystemExit("No token given; nothing saved.")

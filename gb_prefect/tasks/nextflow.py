@@ -35,21 +35,14 @@ def run_nextflow_pipeline(
     run_options: Optional[TaskRunOptions] = None,
     resume_on_retry: bool = True,
 ) -> NextflowResult:
-    """Universal Nextflow pipeline runner that takes a NextflowRun object, executes it,
-    and returns a NextflowResult
+    """Run a Nextflow pipeline and return its result.
 
-    run: NextflowRun object containing the pipeline run configuration.
-    run_options: Optional TaskRunOptions object containing additional run options.
-    resume_on_retry: Boolean flag indicating whether to resume the run on retry.
+    resume_on_retry: add -resume when the flow run is retried.
 
-    Raises NextflowRunError if Nextflow exits non-zero, or exits 0 but ignored failed tasks
-    (unless run.fail_on_ignored_errors is False). The artifact shows only this run's part of
-    the log, which is appended to across reruns in the same outdir.
-
-    If the run has a metro_map and an nf-metro server is configured (Prefect Variable
-    nf-metro-url), the run is registered with it for a live map: -with-weblog is added and a
-    link artifact published. Any problem with that is logged as a warning and the run goes on
-    without a live map. The server's token is redacted from the command, log and artifacts.
+    Raises NextflowRunError on a non-zero exit, or on ignored task failures (see
+    NextflowRun.fail_on_ignored_errors).
+    With run.metro_map and the Prefect Variable nf-metro-url set, publishes a live map; problems with
+    it only log a warning.
     """
     # Initialize run options and determine if this is a dry run.
     run_options = run_options or TaskRunOptions()
@@ -168,8 +161,7 @@ def run_nextflow_pipeline(
 def _with_live_map(
     run: NextflowRun, secrets: List[str], log: Path, create_artifact: bool
 ) -> Tuple[NextflowRun, List[str]]:
-    """Return run with -with-weblog set to its live map's events URL, and secrets with the
-    server's token added -- or both unchanged if there is no live map (see _start_live_map)."""
+    """Return run with its live map's weblog URL, and secrets with the token; unchanged if there is no map."""
     live_map = _start_live_map(run, log, create_artifact)
     if live_map is None:
         return run, secrets
@@ -180,10 +172,9 @@ def _with_live_map(
 def _start_live_map(
     run: NextflowRun, log: Path, create_artifact: bool
 ) -> Optional[Tuple[MetroRun, Optional[str]]]:
-    """Register run with the configured nf-metro server; return it and the server's token.
+    """Register run with the nf-metro server; return it and the server's token.
 
-    Returns None -- and the run goes on without a live map -- if the run has no map, already
-    has a weblog URL, no server is configured, or anything fails (logged as a warning).
+    None if the run has no map or already a weblog URL, no server is set, or anything fails (warning only).
     """
     if not run.metro_map or run.weblog_url:
         return None
@@ -214,7 +205,7 @@ def _start_live_map(
 
 
 def _log(log: Path, message: str, secrets: List[Optional[str]]) -> None:
-    """Append a timestamped message to the log and print it, redacting secrets."""
+    """Log and print a timestamped message, redacting secrets."""
     message = redact(message, [s for s in secrets if s])
     append_log(log, f"[{datetime.now()}] {message}\n")
     print(message)

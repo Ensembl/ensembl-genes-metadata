@@ -1,4 +1,4 @@
-"""Spec for assembly metadata update pipeline ."""
+"""Spec for the assembly_metadata_update pipeline."""
 
 from datetime import datetime
 from typing import Optional
@@ -15,12 +15,10 @@ def asm_update_run(  # pylint: disable=too-many-arguments
     slack_report: bool = True,
     slack_params: Optional[str] = None,
 ) -> NextflowRun:
-    """Return the NextflowRun of the assembly metadata update pipeline.
+    """Return the run of the assembly metadata update pipeline. Give exactly one of:
 
-    Exactly one input mode:
-    - gca_list: check/update the accessions in that file, as given (--gca_input).
-    - screen_date (YYYY-MM-DD): screen the metadata DB for high-priority assemblies released
-      after that date.
+    gca_list: update these accessions.
+    screen_date (YYYY-MM-DD): update the DB's high-priority assemblies released later.
     """
     # Validate input arguments and prepare secret parameters.
     if bool(gca_list) == bool(screen_date):

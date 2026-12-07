@@ -1,31 +1,18 @@
-"""Deploy the Prefect flows running Nextflow pipelines, from ENSEMBL-GENES-METADATA (assembly
-registry/update) and ENSEMBL-GENES-NF (statistics: BUSCO), to their slurm-cli work pools.
-The work pools must exist before deploying the flows.
+"""Deploy the flows to their Prefect work pools, which must already exist.
 
-- registry/update flows: the metadata pool (default genebuild-metadata). Every deployment has
-  concurrency_limit 1, so two runs of the same flow never write to the genebuild assembly
-  metadata DB at once (extra runs wait for the slot).
-- busco_gca: the busco pool (default genebuild-busco), whose own concurrency limit sizes the
-  automatic dispatch. Give it its own output directory with --flow-outdir busco_gca=PATH.
-- BUSCO dispatchers: the dispatch process pool (default genebuild-dispatch). They run no Nextflow
-  (runs_nextflow=False): no outdir/enscode parameters, the flow run uses <asm-venv>/bin/python,
-  and --work-pool / --flow-outdir / Slurm resource options don't apply to them.
-- from_query: also on the dispatch pool (runs_nextflow=False). It runs the update deployment
-  once per batch, one after another, so it does take an outdir (takes_outdir=True: --outdir, or
-  --flow-outdir from_query=PATH) for its GCA list and batch files. The dispatch host must see it.
+- metadata pool: registry/update flows, one run at a time each, so a flow never writes to the DB twice
+  at once.
+- busco pool: busco_gca. Its concurrency limit sizes the automatic dispatch. Give busco_gca its own
+  --flow-outdir.
+- dispatch pool (process): BUSCO dispatchers and from_query. They run with <asm-venv>/bin/python;
+  --work-pool and Slurm options don't apply. Only from_query takes an outdir, which the dispatch host
+  must see.
 
-Pool names are the POOLS defaults below; change one with --<key>-pool (e.g. --metadata-pool
-my-test-pool), or send every selected flow to one pool with --work-pool.
+Workers clone --branch from GitHub at run time: push it first.
+sbatch scripts and Slurm logs go to <outdir>/<--job-dir>.
+To add a flow, add a FlowDeployment to FLOWS (and its pool to POOLS).
 
-The flow code always comes from this repository; an ensembl-genes-nf pipeline is found under
-ENSCODE. To add a flow (e.g. OMArk), add its pool to POOLS and a FlowDeployment to FLOWS.
-
-The worker's sbatch scripts (slurm_cli_<flow run>.sh) and Slurm's slurm_<job>.out/.err go to a
-folder inside each flow's output directory: <outdir>/slurm_jobs (--job-dir to rename it).
-
-The worker clones --branch from GitHub at run time, so commit and push the branch first.
-
-Usage: run from the repository root, with PREFECT_API_URL pointing at the Prefect server
+Run from the repository root, with PREFECT_API_URL set:
 
     python gb_prefect/setup/deploy_flows.py \\
         --branch main \\

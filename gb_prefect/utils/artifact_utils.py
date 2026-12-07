@@ -18,10 +18,9 @@ def create_nextflow_run_artifact(  # pylint: disable=too-many-arguments,too-many
     dry_run: bool,
     status: Optional[str] = None,
 ) -> None:
-    """Publish a Prefect markdown artifact summarizing any Nextflow run.
+    """Publish a markdown artifact summarizing a run.
 
-    fields are shown as a table under the status; key must be lowercase letters, digits and
-    dashes (see artifact_key). status overrides the status derived from rc.
+    fields are shown as a table; key must come from artifact_key; status overrides the one from rc.
     """
     status = status or ("SUCCESS" if rc == 0 else f"FAILED (rc={rc})")
     dry_run_badge = " *(dry run)*" if dry_run else ""
@@ -56,12 +55,12 @@ def create_nextflow_run_artifact(  # pylint: disable=too-many-arguments,too-many
 
 
 def artifact_key(name: str) -> str:
-    """Turn name into a valid Prefect artifact key (lowercase letters, digits and dashes)."""
+    """Turn name into a valid Prefect artifact key: lowercase letters, digits and dashes."""
     return re.sub(r"-+", "-", re.sub(r"[^a-z0-9-]", "-", name.lower())).strip("-") or "nextflow-run"
 
 
 def create_live_map_artifact(view_url: str, run_name: str) -> None:
-    """Publish a Prefect link artifact to the run's nf-metro live map (see gb_prefect/nextflow/metro.py)."""
+    """Publish a link to the run's nf-metro live map."""
     create_link_artifact(
         link=view_url,
         link_text=f"Live pipeline map: {run_name}",

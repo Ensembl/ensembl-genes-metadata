@@ -22,41 +22,16 @@ def busco_dispatch_flow(  # pylint: disable=too-many-arguments,too-many-position
     credentials: Optional[PipelineCredentials] = None,
     metadata_secret_block: Optional[str] = None,
 ):
-    """Trigger busco_gca_flow for each GCA listed in csv_file (gca,taxon_id,busco_dataset).
+    """Trigger busco_gca_flow for each GCA in csv_file (gca,taxon_id,busco_dataset).
 
-    Always refreshes assembly_events first (gb_metadata.update_busco_events), so status
-    checks below are current. A GCA already marked genome_busco.status=done or in_progress
-    is skipped unless force=True -- every other row runs regardless of its status/priority,
-    since it was asked for explicitly in the input CSV rather than selected automatically.
+    Refreshes assembly_events first (unless dry_run), even with update_registry off.
 
-    update_registry=True (the default) claims each GCA (genome_busco.status -> in_progress,
-    only if unchanged since it was read) before triggering it, and passes update_registry on
-    to each triggered run so the Nextflow pipeline's --update_registry loads the results and
-    marks it done on completion (gb_prefect.tasks.busco_dispatch.dispatch_rows). False just
-    triggers: no claim, and no BUSCO status or results are written for the dispatched GCAs.
-    The assembly_events refresh above still runs either way (unless dry_run): it only adds
-    rows for assemblies that have none yet, and keeps the done/in_progress skip accurate.
-
-    post_run_cleanup=False (the default) leaves each run's directory as is. True is passed on
-    to each triggered run: on success its <outdir>/<gca> is removed; on failure the GCA is
-    marked failed and Nextflow scratch is removed, keeping logs (see busco_gca_flow). Always
-    on in scenario 3.
-
-    credentials is optional: when omitted (the normal case for a deployment trigger, where
-    it's never set as a parameter), DB connection params are loaded from the
-    metadata_secret_block Prefect Secret block instead (same resolve_credentials() helper
-    gb_registry_update_by_date_flow uses), so credentials never appear as a visible
-    deployment parameter. Pass credentials explicitly to override, e.g. for local standalone
-    testing without a Prefect server/Secret block available, or to work on another database.
-    credentials and metadata_secret_block are both passed on to the triggered runs, so they
-    write to the same DB as the dispatcher. Explicit credentials are then stored as a visible
-    parameter of each triggered run.
-
-    This is scenario 1 of the orchestrator (explicit CSV input). The shared trigger logic
-    (status check, skip/force, run_deployment) lives in gb_prefect.tasks.busco_dispatch.
-    dispatch_rows, also used by scenario 2 (gb_busco_dispatch_from_list.py, bare GCA list)
-    and scenario 3 (gb_busco_dispatch_automatic.py, automatic candidate selection sized to
-    free work pool slots, where update_registry is always on).
+    force: also run GCAs already done or in_progress.
+    update_registry: claim each GCA (in_progress) before triggering; its run loads the results and
+        marks it done. Off: no BUSCO status or results are written.
+    post_run_cleanup: on success remove <outdir>/<gca>; on failure mark the GCA failed and keep the logs.
+    credentials: override metadata_secret_block, e.g. for local tests. Both are passed to the triggered
+        runs, where explicit credentials are stored as a visible parameter.
     """
     # logging.basicConfig() is a no-op here: importing `prefect` already attaches a
     # PrefectConsoleHandler to the root logger, so basicConfig's "only if no handlers

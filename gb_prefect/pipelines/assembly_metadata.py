@@ -1,4 +1,4 @@
-"""Spec for assembly_metadata pipeline."""
+"""Spec for the assembly_metadata pipeline."""
 
 from datetime import datetime
 from typing import Optional
@@ -15,11 +15,9 @@ def asm_registry_run(
 ) -> NextflowRun:
     """Return the run of the assembly registry pipeline.
 
-    Input modes:
-    - gca_list: register exactly the accessions in that file, as given (--add_gca); no NCBI
-      screening.
-    - date (YYYY-MM-DD): screen NCBI for assemblies released after that date.
-    - neither: screen NCBI from the DB's last regular update date.
+    gca_list: register these accessions, without screening NCBI.
+    date (YYYY-MM-DD): screen NCBI for later releases.
+    Neither: screen from the DB's last regular update date.
     """
     return NextflowRun(
         name="assembly_metadata",

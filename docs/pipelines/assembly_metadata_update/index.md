@@ -25,7 +25,7 @@ The pipeline runs in two phases for every GCA accession.
 ### Phase 1 — Integrity check
 
 1. **`FETCH_ASSEMBLIES`** — builds the list of GCAs to check, either from a user-provided list or from the database (high-priority assemblies released after `--screen_date`)
-2. **`INTEGRITY_CHECKER`** — checks that the expected rows exist across `assembly_metrics`, `organism`, `bioproject`, `taxonomy`, `species` and `taxonomy_name`, classifying each accession as `correct`, `taxonomy_update`, `delete` or `check`
+2. **`INTEGRITY_CHECKER`** — checks that the expected rows exist across `assembly_metrics`, `organism`, `bioproject`, `taxonomy`, `species` and `taxonomy_name`, classifying each accession as `correct`, `taxonomy_update`, `delete`, `check` or `not_found`
 3. **`INTEGRITY_TAXONOMY`** — for `taxonomy_update` accessions, fetches the NCBI taxonomy lineage
 4. **`WRITE2DB`** — backfills the missing `taxonomy`/`taxonomy_name` rows
 
@@ -34,6 +34,8 @@ are removed from the database and listed in `deleted_GCAS_to_add.csv`.
 Accessions classified `check` (missing records, but an active annotation
 exists) are listed in `to_manually_check_GCAS.csv` for manual review and
 are not processed further.
+Accessions classified `not_found` (not in the `assembly` table) are listed in
+`not_found_GCAS.csv` and skip the rest of the pipeline.
 
 ### Phase 2 — Metadata comparison and update
 

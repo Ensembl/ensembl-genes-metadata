@@ -15,19 +15,10 @@ from gb_prefect.utils.logging_utils import append_log, read_from
 
 @task(log_prints=True)
 def run_script(run: ScriptRun, run_options: Optional[TaskRunOptions] = None) -> ScriptResult:
-    """Run one command (e.g. a Python script) from run.outdir and return its ScriptResult.
+    """Run one command inside the flow run's own Slurm job and return its result.
 
-    The script counterpart of run_nextflow_pipeline (tasks/nextflow.py). It runs inside the flow
-    run's own Slurm job (slurm-cli work pool), so the script gets that job's resources and the
-    pool's setup_commands environment (modules, venv) -- it does not submit a job of its own.
-
-    The command runs directly (no shell), its output streamed line by line to
-    <outdir>/script_<name>.log and the Prefect logs. An equivalent bash script is written to
-    <outdir>/script_<name>_command.sh as a record you can re-run by hand (secret_env values are
-    left out of it). A Prefect artifact shows the command and this run's part of the log.
-
-    On a dry run nothing is executed. Raises ScriptRunError if the command exits non-zero (or
-    can't be started: return code 127).
+    Writes <outdir>/script_<name>.log and script_<name>_command.sh, a record to re-run by hand.
+    Raises ScriptRunError on a non-zero exit (127 if the command can't be started).
     """
     run_options = run_options or TaskRunOptions()
     outdir = Path(run.outdir)
@@ -84,10 +75,7 @@ def run_script(run: ScriptRun, run_options: Optional[TaskRunOptions] = None) -> 
 
 
 def _command_record(run: ScriptRun) -> str:
-    """The bash equivalent of run, for the record: cd, env exports, then the quoted command.
-
-    secret_env values are not written; their names are listed so a by-hand rerun knows what to set.
-    """
+    """Bash equivalent of run. secret_env variables are named, but their values left out."""
     exports = "".join(f"export {name}={shlex.quote(value)}\n" for name, value in run.env.items())
     secret_note = (
         f"# Also set by the task (values not recorded): {', '.join(sorted(run.secret_env))}\n"

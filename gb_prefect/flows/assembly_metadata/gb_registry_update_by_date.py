@@ -27,17 +27,12 @@ def gb_registry_update_by_date_flow(  # pylint: disable=too-many-arguments,too-m
     metadata_secret_block: Optional[str] = None,
     slack_secret_block: Optional[str] = None,
 ):
-    """Run the assembly metadata update Nextflow pipeline in --screen_date mode: screens the
-    metadata database for high-priority assemblies released after screen_date (YYYY-MM-DD;
-    default: SCREEN_DAYS_BACK days before the run's start date) and checks/updates them (see
-    gb_registry_update_flow for a GCA list instead).
+    """Update the metadata of high-priority assemblies in the DB released after screen_date.
 
-    Output goes to {outdir}/{folder_name}; folder_name defaults to
-    asm_update_screen_<screen_date>_<run start date>.
+    screen_date: YYYY-MM-DD; default SCREEN_DAYS_BACK days before the run's start date.
+    folder_name: output folder under outdir; default asm_update_screen_<screen_date>_<run start date>.
 
-    The default screen_date and folder count from the flow run's start date, not today's, so a
-    retry -- even on a later day -- screens the same window into the same folder, where
-    Nextflow can -resume.
+    Defaults use the run's start date, not today's, so a later retry can -resume in the same folder.
     """
     # Resolve the screen date and set the default output folder name, from the run's start date.
     started = run_start()

@@ -1,8 +1,7 @@
-"""Where the nf-metro live-progress server is, from Prefect (see gb_prefect/nextflow/metro.py).
+"""Find the nf-metro live-map server (see gb_prefect/nextflow/metro.py).
 
-Live maps are on when the Prefect Variable METRO_URL_VARIABLE holds the server's URL, e.g.
-http://genebuild-metadata-prefect.ebi.ac.uk:8081; delete the Variable to switch them off. The
-server's token, if it uses one, is the Secret block METRO_TOKEN_SECRET_BLOCK.
+Live maps are on when the Prefect Variable nf-metro-url holds the server's URL, e.g.
+http://genebuild-metadata-prefect.ebi.ac.uk:8081. Its token, if any, is the Secret block nf-metro-token.
 """
 
 from dataclasses import dataclass
@@ -17,17 +16,16 @@ METRO_TOKEN_SECRET_BLOCK = "nf-metro-token"
 
 @dataclass(frozen=True)
 class MetroConfig:
-    """The nf-metro server's URL and token (None if the server runs without one)."""
+    """The nf-metro server's URL and token (None if it uses none)."""
 
     url: str
     token: Optional[str] = None
 
 
 def load_metro_config() -> Optional[MetroConfig]:
-    """Return the nf-metro server configured in Prefect, or None if live maps are off.
+    """Return the nf-metro server set in Prefect, or None if live maps are off.
 
-    A missing token Secret block means the server runs without a token. Errors talking to
-    Prefect are raised; the caller decides whether that should stop the run.
+    No token block means no token. Errors talking to Prefect are raised.
     """
     url = Variable.get(METRO_URL_VARIABLE, default=None)
     if not url:

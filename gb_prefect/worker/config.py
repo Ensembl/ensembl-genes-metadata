@@ -1,11 +1,4 @@
-"""Job configuration for the `slurm-cli` Prefect worker.
-
-Builds one sbatch script per flow run and hands it to the worker to submit via
-the `sbatch` CLI. Unlike prefect-slurm's SlurmWorker (which submits through
-Slurm's REST API), there is no REST payload here -- resource requests are
-rendered directly as `#SBATCH` directives in the generated script, since that
-is what `sbatch <script>` actually consumes.
-"""
+"""Job configuration for the `slurm-cli` worker: builds one sbatch script per flow run."""
 
 import re
 import shlex
@@ -32,11 +25,7 @@ _JOB_NAME_SANITIZE_PATTERN = re.compile(r"[^A-Za-z0-9_.-]")
 
 
 class SlurmCliWorkerConfiguration(BaseJobConfiguration):
-    """Configuration for the `slurm-cli` worker.
-
-    The whole flow run (including any task that shells out to Nextflow) is
-    submitted as a single Slurm job -- tasks are not separate Slurm jobs.
-    """
+    """Configuration for the `slurm-cli` worker. The whole flow run, tasks included, is one Slurm job."""
 
     cpu: int = Field(default=1, description="CPU count required for the flow")
     memory: int = Field(default=4, description="Memory in GB required for the flow")
@@ -84,7 +73,7 @@ class SlurmCliWorkerConfiguration(BaseJobConfiguration):
         worker_name: Optional[str] = None,
         worker_id: Optional[UUID] = None,
     ):
-        """Builds the sbatch script (self.script) to submit for this flow run."""
+        """Build the sbatch script (self.script) for this flow run."""
         super().prepare_for_flow_run(
             flow_run=flow_run,
             deployment=deployment,

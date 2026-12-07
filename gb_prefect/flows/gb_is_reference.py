@@ -22,17 +22,13 @@ def gb_is_reference_flow(
     enscode: Optional[str] = None,
     dry_run: bool = False,
 ) -> str:
-    """Check whether the GCA accessions in file_path are the NCBI reference assembly for their
-    taxon, with src/python/is_reference.py; return the path of the CSV it writes.
+    """Check whether GCA accessions are their taxon's NCBI reference assembly; return the CSV's path.
 
-    file_path: absolute path to a text/CSV file with one GCA accession per line (first column).
-    outdir, folder_name: the run goes to <outdir>/<folder_name>; folder_name defaults to
-        is_reference_<today>. The CSV is <file_path stem>_output.csv there.
-    enscode: ENSCODE directory holding ensembl-genes-metadata; defaults to $ENSCODE.
+    file_path: absolute path to a text/CSV file, one GCA per line (first column).
+    folder_name: output folder under outdir; default is_reference_<today>. The CSV is
+        <file_path stem>_output.csv there.
+    enscode: directory holding ensembl-genes-metadata; default $ENSCODE.
     dry_run: write and log the command without running it.
-
-    The script runs with run_script, inside this flow run's Slurm job, using the same Python
-    (the venv the work pool activates). It needs no credentials: it queries NCBI's public API.
     """
     run_outdir = run_folder(outdir, folder_name, f"is_reference_{datetime.now().strftime('%Y-%m-%d')}")
     output_file = Path(run_outdir) / f"{Path(file_path).stem}_output.csv"

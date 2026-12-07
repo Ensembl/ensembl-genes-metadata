@@ -26,8 +26,7 @@ BATCH_POLL_SECONDS = 60
 
 
 def batch_idempotency_key(batch_name: str, gcas: List[str]) -> str:
-    """Key for triggering one batch: the same flow run, batch and GCAs give the same key, so a
-    retry of this flow gets the batch's existing run back instead of starting it again."""
+    """Same flow run, batch and GCAs give the same key, so a retry reuses the batch's existing run."""
     digest = hashlib.sha1("\n".join(gcas).encode("utf-8")).hexdigest()[:12]
     return f"{flow_run.id}-{batch_name}-{digest}"
 
@@ -36,8 +35,7 @@ def batch_idempotency_key(batch_name: str, gcas: List[str]) -> str:
 def run_update_batch(
     deployment_name: str, parameters: Dict[str, Any], idempotency_key: str
 ) -> Dict[str, Any]:
-    """Trigger one batch's update run and wait until it finishes. Never raises: a failure to
-    trigger is returned as state NOT_STARTED, so the next batches still run."""
+    """Trigger one batch's run and wait for it. A failed trigger returns NOT_STARTED, never raises."""
     try:
         # run_deployment is typed sync-or-async; called from sync code it returns the FlowRun.
         child = cast(
@@ -71,37 +69,20 @@ def gb_registry_update_from_query_flow(  # pylint: disable=too-many-arguments,to
     metadata_secret_block: Optional[str] = None,
     slack_secret_block: Optional[str] = None,
 ) -> List[Dict[str, Any]]:
-    """Collect a GCA list from the metadata DB with a SQL query, split it into batches of
-    batch_size, and run the assembly metadata update on each batch, one after another: each
-    batch is its own run of deployment_name (gb_registry_update_flow), and the next batch is
-    triggered only once the previous run has finished.
+    """Update the GCAs a SQL query returns, in batches, one deployment run at a time.
 
-    query: one SELECT statement whose first column is the GCA accession. Default: every GCA
-        in genebuild_status not handed_over, live or coming_soon (DEFAULT_GCA_QUERY). It runs
-        in a read-only transaction.
+    query: one SELECT, GCA accession in the first column; runs read-only. Default: every GCA in
+        genebuild_status not handed_over, live or coming_soon.
+    folder_name: output folder under outdir; default asm_update_query_<run start date>_<flow run name>.
+        Holds gca_list.txt (whole list) and batch_NNN/ (each batch's list and pipeline output).
+    slack_report: one Slack report per batch.
+    deployment_name: deployment run for each batch.
+    enscode, credentials, Secret block names: passed to each run if given, else its own defaults apply.
+    dry_run: run the query and write the lists, but trigger nothing.
 
-    Output, under {outdir}/{folder_name} (folder_name defaults to
-    asm_update_query_<run start date>_<flow run name>, which a retry keeps):
-        gca_list.txt                the whole list, one accession per line
-        batch_001/gca_list.txt      each batch's list; the batch's run writes its pipeline
-        batch_002/...               output in the same folder
-
-    A batch whose run fails (or can't be triggered) doesn't stop the others; once every batch
-    has run, this flow fails if any of them did, naming them. Retry a failed batch from its own
-    run.
-
-    Retrying this flow doesn't run the query again: the list in gca_list.txt is reused (the
-    query runs only if the first attempt didn't get as far as writing it), so the batches are
-    the same, and each batch already triggered gets its existing run back instead of a new
-    one. A new run of the flow (not a retry) always runs the query, even into an existing
-    folder_name.
-
-    Each batch's run sends its own Slack report when slack_report is true. enscode,
-    credentials and the Secret block names are passed on to each run when given; otherwise
-    the update deployment's own defaults apply.
-
-    dry_run: the query still runs (it only reads) and the list and batch files are written,
-    but no batch run is triggered.
+    A failed batch doesn't stop the others, but fails this flow at the end; retry it from its own run.
+    Retrying this flow reuses gca_list.txt (if written) and the batch runs already triggered; a new
+    run always queries again.
     """
     # The default folder comes from the flow run, so a retry (even on a later day) finds it again.
     default_folder = f"asm_update_query_{run_start().strftime('%Y-%m-%d')}{run_name_suffix()}"

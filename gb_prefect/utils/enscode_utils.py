@@ -3,7 +3,7 @@ import os
 
 
 def resolve_enscode(enscode: Optional[str], dry_run: bool) -> str:
-    """Resolve ENSCODE from the given value, the environment, or a dry-run placeholder."""
+    """Return enscode, else $ENSCODE, else a placeholder on a dry run."""
     resolved = enscode or os.environ.get("ENSCODE")
     if not resolved:
         if dry_run:

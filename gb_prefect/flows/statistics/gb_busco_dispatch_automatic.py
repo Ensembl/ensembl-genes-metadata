@@ -21,20 +21,12 @@ def busco_dispatch_automatic_flow(  # pylint: disable=too-many-arguments,too-man
     credentials: Optional[PipelineCredentials] = None,
     metadata_secret_block: Optional[str] = None,
 ):
-    """Automatically select and trigger busco_gca_flow for pending candidates, sized to
-    the free slots of the work pool deployment_name runs on.
+    """Trigger busco_gca_flow for pending candidates, up to the free slots of its work pool.
 
-    Refreshes assembly_events first. Selects up to N pending candidates. Where N is
-    the pool's concurrency_limit minus its active and waiting slots. It does not try
-    to run if the pool has no concurrency_limit set.
-
-    This dispatcher always updates the registry, --update_registry is always feed to the runs.
-    So, both busco metakeys and busco event status are updated in the registry.
-    Each triggered run also gets post_run_cleanup=True: a failed run sets genome_busco.status
-    to failed and keeps only its logs; a successful run's directory is removed.
-
-    credentials and metadata_secret_block are both passed on to the triggered runs, so they
-    write to the same DB as the dispatcher.
+    Refreshes assembly_events first. Fails if the pool has no concurrency_limit.
+    Runs always get update_registry and post_run_cleanup: success removes the run directory, failure
+    marks the GCA failed and keeps only the logs.
+    credentials and metadata_secret_block are passed to the triggered runs, so they write to the same DB.
     """
     file_handler = logging.FileHandler("busco_dispatch_automatic.log", mode="w")
     file_handler.setFormatter(logging.Formatter("%(asctime)s:%(levelname)s:%(message)s"))

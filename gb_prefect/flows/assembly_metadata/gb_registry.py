@@ -24,11 +24,10 @@ def gb_registry_flow(  # pylint: disable=too-many-arguments,too-many-positional-
     credentials: Optional[PipelineCredentials] = None,
     metadata_secret_block: Optional[str] = None,
 ):
-    """
-    Run the assembly registry Nextflow pipeline, screening NCBI for assemblies released
-    after date (YYYY-MM-DD; default: SCREEN_DAYS_BACK days before today) and registering the
-    ones missing from the metadata DB.
-    Output goes to {outdir}/{folder_name}; folder_name defaults to asm_registry_<today>.
+    """Register NCBI assemblies released after date that are missing from the metadata DB.
+
+    date: YYYY-MM-DD; default SCREEN_DAYS_BACK days before today.
+    folder_name: output folder under outdir; default asm_registry_<today>.
     """
     # Work out the date to screen from.
     today = datetime.now()

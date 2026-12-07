@@ -1,12 +1,6 @@
-"""Deploy code for Nextflow flows on slurm-cli pools (used by gb_prefect/setup/deploy_flows.py).
+"""Command line and deploy logic for gb_prefect/setup/deploy_flows.py.
 
-A deploy script lists its work pools (key -> default pool name) and its flows as FlowDeployment
-entries, and calls main(); this module adds the command-line options -- including one
---<key>-pool per pool, to deploy to a different pool -- builds each deployment's parameters and
-slurm-cli job variables, and deploys them (or prints them with --dry-run).
-
-The flow code always comes from this repository (cloned by the worker at run time), whichever
-repository the Nextflow pipeline itself lives in -- the pipeline is found under ENSCODE.
+Flow code is always cloned from this repository; the pipelines are found under ENSCODE.
 """
 
 import argparse
@@ -26,29 +20,22 @@ DEFAULT_JOB_DIR = "slurm_jobs"
 
 @dataclass(frozen=True)
 class FlowDeployment:  # pylint: disable=too-many-instance-attributes
-    """One deployment of a Nextflow flow to a slurm-cli work pool.
+    """One deployment of a flow.
 
     Attributes:
-        name: Deployment name (--name-suffix is appended).
-        entrypoint: Flow entrypoint, relative to the repository root ("path.py:function").
-        work_pool: Key of the flow's slurm-cli work pool in the script's pools; the pool name is
-            that key's default, or --<key>-pool, or --work-pool (every flow).
-        description: Shown in the Prefect UI; " from branch <branch>." is appended.
-        tags: Extra tags, between "genebuild" and the branch tag.
-        cpu, memory, time_limit: Slurm resources of the flow run's job -- the Nextflow head job,
-            which must outlive the whole pipeline. memory in GB, time_limit in hours.
-        concurrency_limit: Max simultaneous runs of this deployment (None: no limit).
-        parameters: Extra default parameters, on top of outdir and enscode.
-        separate_outdir: The flow's output normally lives apart from the shared --outdir (e.g.
-            BUSCO's per-GCA run directories): a warning is printed if it isn't given its own
-            with --flow-outdir.
-        runs_nextflow: True for a flow running a Nextflow pipeline on a slurm-cli pool. False
-            for an orchestration flow on a process pool (e.g. the BUSCO dispatchers): it gets only
-            its own parameters (no outdir/enscode), and its one job variable points the process
-            worker at the venv's python, since a process pool has no venv-activation step.
-            --work-pool, --cpu/--memory/--time-limit and --flow-outdir don't apply to it.
-        takes_outdir: Only for runs_nextflow=False: the flow still gets an outdir parameter
-            (its --flow-outdir, or --outdir), e.g. to write files the runs it triggers read.
+        name: --name-suffix is appended.
+        entrypoint: "path.py:function", relative to the repository root.
+        work_pool: Key in the script's pools, not the pool's name.
+        description: Shown in the Prefect UI, followed by the branch.
+        tags: Added to "genebuild" and the branch tag.
+        cpu, memory, time_limit: Slurm resources of the head job, which must outlive the pipeline.
+            memory in GB, time_limit in hours.
+        concurrency_limit: Max simultaneous runs; None for no limit.
+        parameters: Defaults on top of outdir and enscode.
+        separate_outdir: Warn if the flow has no --flow-outdir of its own.
+        runs_nextflow: False for an orchestration flow on a process pool: no outdir/enscode, and
+            --work-pool, Slurm options and --flow-outdir don't apply.
+        takes_outdir: With runs_nextflow=False, pass an outdir anyway (--flow-outdir or --outdir).
     """
 
     name: str
@@ -73,10 +60,7 @@ def _pool_dest(key: str) -> str:
 def parse_args(
     flows: Mapping[str, FlowDeployment], pools: Mapping[str, str], description: str
 ) -> argparse.Namespace:
-    """Parse the deploy options; --flows chooses among flows' keys, --<key>-pool renames a pool.
-
-    args.pools is set to the resolved pool names, by key.
-    """
+    """Parse the deploy options; args.pools holds the resolved pool names, by key."""
     unknown = sorted({flow.work_pool for flow in flows.values()} - set(pools))
     if unknown:
         raise ValueError(f"Flows use work pool key(s) missing from pools: {unknown}")
@@ -162,10 +146,9 @@ def parse_args(
 def build_deployment(
     flow_deployment: FlowDeployment, args: argparse.Namespace, outdir: Optional[str] = None
 ) -> Dict[str, Any]:
-    """Return the deploy() arguments of flow_deployment for the given options.
+    """Return flow_deployment's deploy() arguments. outdir defaults to args.outdir.
 
-    outdir is the flow's base output directory (its --flow-outdir); defaults to args.outdir.
-    The job's working directory (sbatch script, Slurm .out/.err) is <outdir>/<args.job_dir>.
+    The job's working directory (sbatch script, Slurm logs) is <outdir>/<args.job_dir>.
     """
     outdir = outdir or args.outdir
     if not flow_deployment.runs_nextflow:
@@ -201,7 +184,7 @@ def build_deployment(
 def _process_pool_deployment(
     flow_deployment: FlowDeployment, args: argparse.Namespace, outdir: str
 ) -> Dict[str, Any]:
-    """Return the deploy() arguments of an orchestration flow on a process pool (runs_nextflow=False)."""
+    """Return the deploy() arguments of a flow on a process pool (runs_nextflow=False)."""
     parameters = dict(flow_deployment.parameters)
     if flow_deployment.takes_outdir:
         parameters = {"outdir": outdir, **parameters}
@@ -220,7 +203,7 @@ def _process_pool_deployment(
 
 
 def main(flows: Mapping[str, FlowDeployment], pools: Mapping[str, str], description: str) -> None:
-    """Parse the options, then deploy (or with --dry-run print) the selected flows."""
+    """Deploy the selected flows, or print them with --dry-run."""
     args = parse_args(flows, pools, description)
     for key in args.flows:
         if flows[key].runs_nextflow and flows[key].separate_outdir and key not in args.flow_outdir:

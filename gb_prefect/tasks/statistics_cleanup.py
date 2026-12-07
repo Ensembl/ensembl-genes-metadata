@@ -20,7 +20,7 @@ def record_busco_failure(
     credentials: Optional[PipelineCredentials] = None,
     metadata_secret_block: Optional[str] = None,
 ) -> None:
-    """Mark genome_busco.status as failed for gca after its BUSCO run failed."""
+    """Mark gca's genome_busco.status as failed."""
     credentials = resolve_credentials(credentials, metadata_secret_block=metadata_secret_block)
     mark_busco_failed(gca, credentials.metadata_db_params, execute=True)
     print(f"Marked {gca} as failed")
@@ -28,12 +28,7 @@ def record_busco_failure(
 
 @task(log_prints=True)
 def cleanup_statistics_outdir(run_outdir: str, success: bool) -> None:
-    """Clean a statistics run directory (<outdir>/<key>) after an automatic run.
-
-    success=True removes the whole directory.
-    success=False removes only what matches FAILED_RUN_CLEANUP, keeping .nextflow.log,
-    the flow log and the command file.
-    """
+    """Remove a successful run's directory; after a failure only what matches FAILED_RUN_CLEANUP."""
     run_path = Path(run_outdir)
     if success:
         targets = [run_path]

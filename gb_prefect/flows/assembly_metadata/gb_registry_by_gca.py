@@ -21,12 +21,10 @@ def gb_registry_by_gca_flow(  # pylint: disable=too-many-arguments,too-many-posi
     credentials: Optional[PipelineCredentials] = None,
     metadata_secret_block: Optional[str] = None,
 ):
-    """
-    Run the assembly registry Nextflow pipeline for the GCA accessions listed in gca_list
-    (--add_gca mode, the whole file as given).
+    """Register the GCA accessions listed in a file.
 
-    gca_list must be an absolute path. Output goes to {outdir}/{folder_name}; folder_name
-    defaults to asm_registry_gca_<today>.
+    gca_list: absolute path.
+    folder_name: output folder under outdir; default asm_registry_gca_<today>.
     """
     # Resolve credentials
     credentials = resolve_credentials(

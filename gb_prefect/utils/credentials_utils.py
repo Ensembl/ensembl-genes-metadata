@@ -1,13 +1,4 @@
-"""Load the flows' credentials: explicit, or from Prefect Secret blocks.
-
-Flows only need:
-
-    from gb_prefect.utils.credentials_utils import PipelineCredentials, resolve_credentials
-
-    credentials = resolve_credentials(credentials, metadata_secret_block=metadata_secret_block)
-    credentials.metadata_params_string   # JSON string, for a pipeline
-    credentials.metadata_db_params       # dict, for code connecting to the DB itself
-"""
+"""Load the flows' credentials: explicit, or from Prefect Secret blocks."""
 
 import json
 from typing import Any, Optional
@@ -32,7 +23,7 @@ NOT_LOADED_ON_DRY_RUN = "<NOT_LOADED_ON_DRY_RUN>"
 
 
 def _secret_to_json_string(value: Any) -> str:
-    """Secret blocks may hold a dict (JSON value) or a plain string; the pipeline wants a JSON string."""
+    """Return a Secret block's value (dict or string) as a JSON string."""
     return value if isinstance(value, str) else json.dumps(value)
 
 
@@ -44,13 +35,11 @@ def resolve_credentials(
     metadata_secret_block: Optional[str] = None,
     slack_secret_block: Optional[str] = None,
 ) -> PipelineCredentials:
-    """Return explicit credentials if given, otherwise load them from Prefect Secret blocks.
+    """Return credentials if given, else load them from Prefect Secret blocks.
 
-    credentials: given explicitly (e.g. when calling a flow by hand); returned as they are.
     slack_report: also load the Slack credentials.
-    dry_run: load nothing and return placeholders (no Secret block or server needed).
-    metadata_secret_block, slack_secret_block: Secret block names; None means the standard
-        ones, DEFAULT_METADATA_SECRET_BLOCK and DEFAULT_SLACK_SECRET_BLOCK.
+    dry_run: return placeholders; no block or server needed.
+    metadata_secret_block, slack_secret_block: None means the DEFAULT_*_SECRET_BLOCK names.
     """
     # Return explicit credentials if given
     if credentials is not None:

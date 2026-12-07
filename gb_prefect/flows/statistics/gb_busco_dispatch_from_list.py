@@ -11,7 +11,7 @@ BUSCO_GCA_DEPLOYMENT = "BUSCO_gca/busco-gca"
 
 
 def _read_gca_list_file(path: str) -> List[str]:
-    """Read one GCA accession per line from a plain text file."""
+    """Read one GCA accession per line."""
     with open(path, encoding="utf-8") as f:
         return [line.strip() for line in f if line.strip()]
 
@@ -28,27 +28,17 @@ def busco_dispatch_from_list_flow(  # pylint: disable=too-many-arguments,too-man
     credentials: Optional[PipelineCredentials] = None,
     metadata_secret_block: Optional[str] = None,
 ):
-    """Trigger busco_gca_flow for each GCA given directly -- gca_list and/or gca_file (one
-    accession per line); values from both are combined and de-duplicated.
+    """Trigger busco_gca_flow for each GCA in gca_list and/or gca_file (one per line), de-duplicated.
 
-    update_registry=True (the default) claims each GCA (status -> in_progress) before
-    triggering it and loads results on completion; False just triggers, with no BUSCO status
-    or results written -- the assembly_events refresh still runs (unless dry_run). See
-    busco_dispatch_flow for details.
+    taxon_id comes from the metadata DB; a GCA not in the DB is skipped.
+    Refreshes assembly_events first (unless dry_run), even with update_registry off.
 
-    post_run_cleanup=False (the default) leaves each run's directory as is; True marks
-    failures and cleans run directories afterwards. See busco_dispatch_flow for details.
-
-    taxon_id is resolved per GCA from the metadata DB (assembly.lowest_taxon_id). A GCA not
-    found in the DB at all is skipped -- not run -- since there's no taxon_id to dispatch
-    with. Otherwise behaves exactly like busco_dispatch_flow (scenario 1): assembly_events is
-    refreshed first, and a GCA already marked done or in_progress is skipped unless
-    force=True. The shared trigger logic lives in gb_prefect.tasks.busco_dispatch.dispatch_rows.
-
-    credentials is optional: when omitted (the normal case for a deployment trigger), DB
-    connection params are loaded from the metadata_secret_block Prefect Secret block instead,
-    credentials and metadata_secret_block are both passed on to the triggered runs, so they
-    write to the same DB (see busco_dispatch_flow).
+    force: also run GCAs already done or in_progress.
+    update_registry: claim each GCA before triggering and load its results. Off: no BUSCO status or
+        results are written.
+    post_run_cleanup: on success remove <outdir>/<gca>; on failure mark the GCA failed and keep the logs.
+    credentials: override metadata_secret_block. Both are passed to the triggered runs, where explicit
+        credentials are stored as a visible parameter.
     """
     file_handler = logging.FileHandler("busco_dispatch_from_list.log", mode="w")
     file_handler.setFormatter(logging.Formatter("%(asctime)s:%(levelname)s:%(message)s"))

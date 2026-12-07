@@ -1,4 +1,4 @@
-"""Collect a GCA list from the metadata registry with a SQL query."""
+"""Collect a GCA list from the metadata DB with a SQL query."""
 
 import re
 from pathlib import Path
@@ -17,9 +17,10 @@ GCA_PATTERN = re.compile(r"^GC[AF]_\d{9}\.\d+$")
 
 
 def check_select_query(query: str) -> str:
-    """Return query without surrounding whitespace or a trailing ';' after checking it is one
-    SELECT (or WITH ... SELECT) statement. The query also runs in a read-only transaction,
-    so a check missed here still can't change the DB."""
+    """Check query is one SELECT (or WITH ... SELECT); return it without a trailing ';'.
+
+    Only a first check: the read-only transaction is what protects the DB.
+    """
     cleaned = query.strip().rstrip(";").strip()
     if ";" in cleaned:
         raise ValueError(f"Give a single SQL statement, not several: {query}")
@@ -29,10 +30,7 @@ def check_select_query(query: str) -> str:
 
 
 def unique_gcas(rows: List[Any]) -> List[str]:
-    """Return the first column of rows as accessions, de-duplicated in query order.
-
-    Raises ValueError if a value doesn't look like an accession (e.g. the query selects the
-    wrong column first)."""
+    """Return the first column of rows, de-duplicated in order. Raises ValueError on a non-accession."""
     gcas: List[str] = []
     seen = set()
     for row in rows:
@@ -57,7 +55,7 @@ def run_select_query(query: str, db_params: Dict[str, Any]) -> List[Any]:
 
 
 def write_gca_file(output_file: str, gcas: List[str]) -> str:
-    """Write gcas to output_file, one per line (creating its folder). Returns output_file."""
+    """Write gcas to output_file, one per line, and return its path."""
     path = Path(output_file)
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text("".join(f"{gca}\n" for gca in gcas), encoding="utf-8")
@@ -65,13 +63,13 @@ def write_gca_file(output_file: str, gcas: List[str]) -> str:
 
 
 def read_gca_file(path: str) -> List[str]:
-    """Read a GCA list written by write_gca_file: one accession per line, blank lines ignored."""
+    """Read one GCA per line, ignoring blank lines."""
     with open(path, encoding="utf-8") as handle:
         return [line.strip() for line in handle if line.strip()]
 
 
 def split_batches(gcas: List[str], batch_size: int) -> List[List[str]]:
-    """Split gcas, in order, into batches of batch_size (the last one may be smaller)."""
+    """Split gcas, in order, into batches of batch_size."""
     if batch_size < 1:
         raise ValueError(f"batch_size must be at least 1, got {batch_size}")
     return [gcas[start : start + batch_size] for start in range(0, len(gcas), batch_size)]
@@ -79,8 +77,7 @@ def split_batches(gcas: List[str], batch_size: int) -> List[List[str]]:
 
 @task(log_prints=True)
 def collect_gca_list(query: str, db_params: Dict[str, Any], output_file: str) -> List[str]:
-    """Run a SELECT query on the metadata DB and write the GCAs it returns (its first column,
-    de-duplicated) to output_file, one per line. Returns the GCAs."""
+    """Run a SELECT on the metadata DB; write the GCAs it returns to output_file and return them."""
     query = check_select_query(query)
     print(f"Collecting GCAs with:\n{query}")
     gcas = unique_gcas(run_select_query(query, db_params))

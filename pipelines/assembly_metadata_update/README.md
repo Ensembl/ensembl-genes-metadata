@@ -34,7 +34,7 @@ The pipeline runs in two phases for every GCA accession: an **integrity check** 
 | Step | Module | Description |
 |------|--------|-------------|
 | 1 | `FETCH_ASSEMBLIES` | Builds the list of GCAs to check: from a user-provided list (`--gca_input`/`--gca_list`), or from the metadata database (high-priority assemblies — vertebrates and specific BioProjects — released after `--screen_date`) |
-| 2 | `INTEGRITY_CHECKER` | For each accession, checks that the expected rows exist in `assembly_metrics`, `organism`, `bioproject`, `taxonomy`, `species` and `taxonomy_name`, and classifies it as `correct`, `taxonomy_update`, `delete`, or `check` (see below) |
+| 2 | `INTEGRITY_CHECKER` | For each accession, checks that the expected rows exist in `assembly_metrics`, `organism`, `bioproject`, `taxonomy`, `species` and `taxonomy_name`, and classifies it as `correct`, `taxonomy_update`, `delete`, `check`, or `not_found` (see below) |
 | 3 | `INTEGRITY_TAXONOMY` | For `taxonomy_update` accessions, fetches the NCBI taxonomy lineage for the assembly's taxon ID |
 | 4 | `INTEGRITY_WRITE2DB` | Writes the missing `taxonomy`/`taxonomy_name` rows to the metadata database |
 
@@ -46,6 +46,7 @@ The pipeline runs in two phases for every GCA accession: an **integrity check** 
 | `taxonomy_update` | All records exist except `taxonomy_name` | Backfilled via `INTEGRITY_TAXONOMY`/`INTEGRITY_WRITE2DB`, then proceeds to Phase 2 |
 | `delete` | Records are missing and there is no active genebuild annotation | Deleted from the database and listed in `deleted_GCAS_to_add.csv` |
 | `check` | Records are missing but an active genebuild annotation exists | Listed in `to_manually_check_GCAS.csv` for manual review; not processed further |
+| `not_found` | The accession is not in the `assembly` table | Listed in `not_found_GCAS.csv`; not processed further |
 
 ### Phase 2 — Metadata comparison and update
 
@@ -190,6 +191,7 @@ Located directly in `<output_dir>/`:
 |------|-------------|
 | `deleted_GCAS_to_add.csv` | GCA accessions deleted from the metadata database due to missing records and no active genebuild annotation |
 | `to_manually_check_GCAS.csv` | GCA accessions with missing records that could not be auto-deleted (an active genebuild annotation exists) and require manual review |
+| `not_found_GCAS.csv` | GCA accessions from the input list that are not in the `assembly` table. An interrupted earlier run may have deleted them, so check whether they need registering again |
 | `report_track.csv` | All metadata comparison results, with header `assembly,check_type,reporting,previous_value,new_value` — one row per check performed (`asm_status`, `refseq_check`, `asm_metrics`, `asm_name_check`, `bioproject_check`, `taxon_id_check`, `scientific_name_check`, `common_name_check`) |
 
 ### Intermediate outputs per accession

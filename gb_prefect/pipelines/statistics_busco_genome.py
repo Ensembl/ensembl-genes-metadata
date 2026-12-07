@@ -1,4 +1,4 @@
-"""Spec for ensembl-genes-nf's statistics pipeline in BUSCO genome mode (--run_busco_ncbi)."""
+"""Spec for ensembl-genes-nf's statistics pipeline in BUSCO genome mode."""
 
 from typing import Optional
 
@@ -14,16 +14,11 @@ def busco_run(  # pylint: disable=too-many-arguments
     update_registry: bool = False,
     metadata_params_string: Optional[str] = None,
 ) -> NextflowRun:
-    """Return the run of the statistics pipeline's NCBI BUSCO mode (--run_busco_ncbi) for one GCA.
+    """Return the --run_busco_ncbi run for one GCA; outdir is the GCA's own directory.
 
-    outdir is this GCA's own run directory. busco_dataset picks the BUSCO lineage; omitted, the
-    pipeline chooses one from the taxon.
-
-    update_registry=True adds --update_registry: the pipeline loads the results into the
-    assembly metadata DB and marks genome_busco.status as done. It needs metadata_params_string
-    (DB connection params, JSON), passed as the pipeline's asm_metadata in the owner-only
-    -params-file -- never the command line. The pipeline accepts asm_metadata as a JSON string
-    or object.
+    busco_dataset: default chosen by the pipeline from the taxon.
+    update_registry: load the results into the metadata DB and mark the GCA done. Needs
+        metadata_params_string, passed as asm_metadata in the owner-only -params-file.
     """
     if update_registry and metadata_params_string is None:
         raise ValueError("metadata_params_string is required when update_registry is True")

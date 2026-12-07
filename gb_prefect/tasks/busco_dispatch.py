@@ -27,9 +27,10 @@ TRIGGER_RETRY_WAIT_SECONDS = 5
 
 
 def _no_run_created(error: Exception) -> bool:
-    """True if error proves the server created no run: the deployment doesn't exist, or the
-    request was rejected (4xx other than a timeout or rate limit). Anything else -- a lost
-    connection, a timeout, a 5xx -- may have happened after the run was committed."""
+    """True if error proves no run was created: no such deployment, or a 4xx other than timeout/rate limit.
+
+    After anything else (lost connection, timeout, 5xx) the run may exist.
+    """
     if isinstance(error, ObjectNotFound):
         return True
     if isinstance(error, httpx.HTTPStatusError):
@@ -41,11 +42,9 @@ def _no_run_created(error: Exception) -> bool:
 def _trigger_run(
     deployment_name: str, parameters: Dict[str, Any], idempotency_key: str
 ) -> Tuple[Optional[Exception], bool]:
-    """Trigger one run of deployment_name, retrying with the same idempotency_key.
+    """Trigger one run, retrying with the same idempotency_key. Returns (error, run_may_exist).
 
-    Returns (None, True) once the run exists -- created now or by an earlier attempt whose
-    response was lost. On failure returns (error, run_may_exist): False only when the error
-    proves no run was created (see _no_run_created), True when the outcome is unknown.
+    (None, True) on success; run_may_exist is False only if the error proves no run was created.
     """
     error: Optional[Exception] = None
     for attempt in range(1, TRIGGER_ATTEMPTS + 1):
@@ -66,16 +65,10 @@ def _trigger_run(
 
 @task(log_prints=True)
 def get_free_slots(deployment_name: str) -> int:
-    """Return how many more runs of deployment_name ("flow_name/deployment_name") can be
-    dispatched now: its work pool's concurrency_limit, minus active slots (Pending/Running),
-    minus deployment_name's runs still waiting to start (Scheduled, including Late).
+    """Return how many more runs of deployment_name ("flow_name/deployment_name") its work pool can take.
 
-    The pool is looked up from the deployment at run time, so it can't drift from where
-    BUSCO_gca actually runs. Waiting runs are subtracted because the pool doesn't count them:
-    without that, a full pool would get more runs queued on every dispatch.
-
-    Raises if the pool has no concurrency_limit set -- automatic dispatch refuses to run
-    without one, rather than guessing a fallback cap, to avoid flooding the cluster.
+    That is concurrency_limit minus active slots minus waiting runs, which the pool itself doesn't count.
+    Raises if the pool has no concurrency_limit, to avoid flooding the cluster.
     """
     with get_client(sync_client=True) as client:
         deployment = client.read_deployment_by_name(deployment_name)
@@ -116,33 +109,15 @@ def dispatch_rows(  # pylint: disable=too-many-arguments,too-many-positional-arg
     metadata_secret_block: Optional[str] = None,
     credentials: Optional[PipelineCredentials] = None,
 ) -> Dict[str, List[str]]:
-    """Trigger deployment_name for each row {gca, taxon_id, busco_dataset} not already done.
+    """Trigger deployment_name for each row {gca, taxon_id, busco_dataset} not done or in_progress.
 
-    A GCA already marked genome_busco.status=done or in_progress is skipped unless
-    force=True. Shared by every BUSCO_dispatch input mode (CSV, bare GCA list, automatic)
-    -- only how `rows` gets built differs between them; this is the part that actually
-    decides what runs.
-
-    update_registry=False (the default here) just triggers the run: this task writes nothing
-    to the DB (the calling dispatcher's assembly_events refresh is separate). When
-    True, the GCA is first *claimed* -- genome_busco.status set to in_progress only if it
-    still has the status read a moment before (claim_busco) -- and only then triggered. A
-    failed trigger is retried with the same idempotency key (_trigger_run); if it still fails,
-    the claim is released back to that status only when no run can have been created, and
-    otherwise kept, so the GCA can't be run twice. A GCA whose status changed
-    in between (e.g. claimed by another dispatcher) is skipped, so it can't be dispatched
-    twice, and a late write can't overwrite a done. update_registry=True is also passed on
-    to the triggered run, so the Nextflow pipeline's --update_registry loads the results and
-    marks it done on completion. A GCA with no status row yet is triggered without a claim.
-
-    post_run_cleanup is passed on to each triggered run (see busco_gca_flow), to mark
-    failures and clean run directories afterwards: always on in the automatic dispatcher,
-    optional (default off) in the CSV / GCA-list ones.
-
-    metadata_secret_block and credentials (the dispatcher's own, as given: None unless
-    explicit) are passed on to each triggered run, so its registry writes go to the same
-    database db_params points at. Explicit credentials take precedence in the run, as in the
-    dispatcher. Note they are then stored as a visible parameter of each triggered run.
+    force: trigger those too.
+    update_registry: claim each GCA (in_progress) before triggering, and have its run load the results.
+        Skipped if its status changed meanwhile, so two dispatchers can't run it twice. If the trigger
+        fails, the claim is released only when no run can exist. No status row: triggered unclaimed.
+    post_run_cleanup: passed to each run (see busco_gca_flow).
+    metadata_secret_block, credentials: passed to each run, so it writes to the same DB; explicit
+        credentials are stored there as a visible parameter.
     """
     triggered: List[str] = []
     skipped: List[str] = []

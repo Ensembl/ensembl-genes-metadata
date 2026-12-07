@@ -1,4 +1,4 @@
-"""Run a command, streaming its output to a log file as it goes."""
+"""Run a command, streaming its output to a log file."""
 
 import os
 import re
@@ -30,12 +30,12 @@ _IGNORED_ERROR = re.compile(
 
 
 def strip_ansi(text: str) -> str:
-    """Remove terminal colour/formatting escape codes from text."""
+    """Remove terminal escape codes from text."""
     return _ANSI_ESCAPE.sub("", text)
 
 
 def ignored_errors(output: str) -> List[str]:
-    """Return the tasks Nextflow's output says failed and were ignored, as "<task> (exit <status>)"."""
+    """Return the failed tasks Nextflow ignored, as "<task> (exit <status>)"."""
     return [f"{task} (exit {status})" for task, status in _IGNORED_ERROR.findall(output)]
 
 
@@ -47,22 +47,12 @@ def run_streaming(  # pylint: disable=too-many-arguments
     secrets: Optional[List[str]] = None,
     echo: Optional[Callable[[str], None]] = None,
 ) -> int:
-    """Run argv from cwd -- no shell -- and return its exit code.
+    """Run argv from cwd, without a shell, and return its exit code.
 
-    env is added on top of the inherited environment: nextflow and the venv come from the
-    process running this, i.e. the slurm-cli worker's setup_commands.
-
-    stdout and stderr are merged and each line is appended to log_path as it arrives
-    (earlier log content is kept), and passed to echo -- e.g. print, which a Prefect task
-    with log_prints=True turns into live run logs. Lines have terminal escape codes removed and
-    are redacted with secrets first.
-    Output is read as UTF-8; undecodable bytes are replaced rather than ending the run.
-
-    If argv can't be started (e.g. nextflow not on PATH), that is logged and NOT_STARTED_RC
-    returned, so the caller fails the run through its normal path. If anything goes wrong
-    while reading (an exception, or the caller being cancelled), the command is stopped --
-    SIGTERM, then SIGKILL after STOP_TIMEOUT_S -- before the error is re-raised, so it is
-    never left running unattended.
+    env is added to the inherited environment. Output (stdout and stderr) is redacted, appended to
+    log_path and passed to echo line by line.
+    Returns NOT_STARTED_RC if argv can't be started. On an error or cancellation the command is
+    stopped before re-raising, so it is never left running.
     """
     secrets = secrets or []
     log_path.parent.mkdir(parents=True, exist_ok=True)
@@ -108,7 +98,7 @@ def run_streaming(  # pylint: disable=too-many-arguments
 
 
 def _stop(proc: subprocess.Popen) -> None:
-    """Terminate proc, giving it STOP_TIMEOUT_S to exit cleanly before killing it."""
+    """Terminate proc; kill it after STOP_TIMEOUT_S."""
     if proc.poll() is not None:
         return
     proc.terminate()

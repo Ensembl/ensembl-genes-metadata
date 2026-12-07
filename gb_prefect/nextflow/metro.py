@@ -1,14 +1,7 @@
-"""Register a Nextflow run with an nf-metro live-progress server -- standard library only, no Prefect.
+"""Register Nextflow runs with an nf-metro live-map server (`serve-multi`). Standard library only.
 
-nf-metro (https://github.com/seqeralabs/nf-metro) `serve-multi` draws each registered run's
-pipeline map and lights up its stations from the run's Nextflow weblog events:
-
-1. register_run POSTs the pipeline's map (.mmd) to <server>/maps and gets the run's URLs back;
-2. Nextflow is launched with -with-weblog <events URL>;
-3. the live map is at the view URL.
-
-The server keeps runs in memory only (its newest 100), so a view URL stops working after a
-server restart or once 100 newer runs were registered.
+https://github.com/seqeralabs/nf-metro. The server keeps its newest 100 runs, in memory: a view URL
+dies with a restart or 100 newer runs.
 """
 
 import json
@@ -26,10 +19,8 @@ class MetroRun:
     """A run registered with the nf-metro server.
 
     Attributes:
-        id: The server's id for the run.
-        view_url: The run's live map, for people.
-        events_url: Where Nextflow sends its events (-with-weblog); includes the token if one
-            is set, so treat it as a secret.
+        view_url: Live map, for people.
+        events_url: Where Nextflow sends events. May include the token: treat as a secret.
     """
 
     id: str
@@ -44,11 +35,10 @@ def register_run(
     token: Optional[str] = None,
     timeout: float = REGISTER_TIMEOUT_S,
 ) -> MetroRun:
-    """Register a run with the nf-metro server at server_url and return its URLs.
+    """Register a run with the nf-metro server and return its URLs.
 
-    The token goes in a header for registering, and in the events URL's query string, since
-    Nextflow's weblog can't send headers. Raises urllib.error.URLError (server unreachable),
-    HTTPError (e.g. 401 bad token, 400 invalid map) or ValueError (unexpected response).
+    The token also goes in the events URL, since Nextflow's weblog can't send headers.
+    Raises URLError (unreachable), HTTPError (401 bad token, 400 invalid map) or ValueError (bad response).
     """
     base = server_url.rstrip("/") + "/"
     request = urllib.request.Request(

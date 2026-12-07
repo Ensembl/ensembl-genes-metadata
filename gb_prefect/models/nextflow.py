@@ -1,6 +1,4 @@
-"""
-Collection of Prefect Nextflow input and output classes. 
-"""
+"""Inputs and outputs of Nextflow runs."""
 
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -9,12 +7,9 @@ from typing import Any, Dict, List, Mapping, Optional, Sequence
 
 @dataclass(frozen=True)
 class CsvInput:
-    """Rows the task writes to <outdir>/<run name>.csv before the run.
+    """Rows written to <outdir>/<run name>.csv and passed as the pipeline parameter param.
 
-    Attributes:
-        param: Pipeline parameter the CSV path is passed as, e.g. "csvFile".
-        columns: Header row, in order.
-        rows: One dict per data row, keyed by column; missing keys are written empty.
+    Keys missing from a row are written empty.
     """
 
     param: str
@@ -24,28 +19,17 @@ class CsvInput:
 
 @dataclass(frozen=True)
 class NextflowRun:  # pylint: disable=too-many-instance-attributes
-    """Everything needed to launch one Nextflow pipeline run.
+    """One Nextflow pipeline run.
 
     Attributes:
-        name: Short identifier
-        enscode: Resolved ENSCODE directory.
-        pipeline: Path of the pipeline's main.nf, relative to enscode.
-        outdir: Launch directory of the run
-        params: Pipeline parameters passed on the command line.
-        secret_params: Sensitive parameters.
-        config: Config file passed with -C, relative to enscode. -C makes Nextflow use ONLY this
-            file: the pipeline's own nextflow.config is not loaded unless this is that file.
-        csv_input: Optional rows written to a CSV and passed as csv_input.param.
-        profile: Nextflow profile(s) (-profile).
-        with_report: Add -with-report.
-        dag_file: Write the DAG to <outdir>/<dag_file> (-with-dag).
-        weblog_url: Send run events to nf-metro serve endpoint (-with-weblog).
-        metro_map: The pipeline's nf-metro map (.mmd), relative to enscode. When an nf-metro
-            server is configured, the task registers the run with it and sets weblog_url, for a
-            live map of the run (see gb_prefect/nextflow/metro.py).
-        resume: Add -resume.
-        fail_on_ignored_errors: Fail the run when Nextflow exits 0 but its output shows tasks that
-            failed and were ignored (errorStrategy 'ignore').
+        pipeline: main.nf, relative to enscode.
+        outdir: Launch directory.
+        secret_params: Passed in an owner-only -params-file, never on the command line.
+        config: Passed with -C, relative to enscode: the ONLY config Nextflow loads.
+        dag_file: DAG file name, inside outdir.
+        weblog_url: nf-metro events URL (-with-weblog); set by the task when metro_map is used.
+        metro_map: nf-metro map (.mmd), relative to enscode (see gb_prefect/nextflow/metro.py).
+        fail_on_ignored_errors: Fail if Nextflow exits 0 but ignored failed tasks.
     """
 
     name: str
@@ -65,10 +49,9 @@ class NextflowRun:  # pylint: disable=too-many-instance-attributes
     fail_on_ignored_errors: bool = True
 
     def __post_init__(self) -> None:
-        """Reject a relative outdir, and a parameter given twice: Nextflow would silently pick one.
+        """Reject a relative outdir, and a parameter given twice.
 
-        Command-line params override the -params-file, so a key in both params and
-        secret_params would quietly drop the secret value; the CSV parameter likewise.
+        Command-line params override the -params-file, so a duplicate would silently drop the secret value.
         """
         # Nextflow runs with cwd=outdir, so a relative outdir would resolve the params file, CSV
         # and DAG paths built from it a second time, under itself.
@@ -87,20 +70,12 @@ class NextflowRun:  # pylint: disable=too-many-instance-attributes
 
 @dataclass(frozen=True)
 class NextflowResult:  # pylint: disable=too-many-instance-attributes
-    """Outcome of run_nextflow_pipeline, returned to the calling flow.
+    """Outcome of run_nextflow_pipeline.
 
     Attributes:
-        name: The run's name.
-        returncode: Nextflow's exit code (0 for a dry run).
-        command: The command script.
-        command_file: Path of the command script.
-        log_file: Path of the flow log holding the command and Nextflow's output.
-        outdir: The run's launch/output directory.
-        dry_run: True if Nextflow was not executed.
-        resumed: True if the run was launched with -resume.
+        returncode: Nextflow's exit code; 0 for a dry run.
         files: Other files written for the run (csv, params, ...), by type.
-        ignored_errors: Tasks that failed and were ignored by the pipeline, as
-            "<task> (exit <status>)".
+        ignored_errors: Failed tasks the pipeline ignored, as "<task> (exit <status>)".
     """
 
     name: str
@@ -116,8 +91,7 @@ class NextflowResult:  # pylint: disable=too-many-instance-attributes
 
 
 class NextflowRunError(RuntimeError):
-    """Raised when a Nextflow run exits non-zero, or exits 0 with ignored task failures (see
-    NextflowRun.fail_on_ignored_errors); result holds everything about the run."""
+    """Nextflow exited non-zero, or ignored failed tasks (see NextflowRun.fail_on_ignored_errors)."""
 
     def __init__(self, result: NextflowResult):
         if result.returncode != 0:

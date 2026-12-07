@@ -1,13 +1,6 @@
-"""Logging filter that redacts Prefect's own secrets from worker logs.
+"""Redact Prefect's API auth (PREFECT_API_KEY, PREFECT_API_AUTH_STRING) from worker logs.
 
-This protects credentials that flow through `SlurmCliWorkerConfiguration.env`
-into the generated sbatch script and into the worker's own log output --
-namely Prefect's API auth (PREFECT_API_KEY, PREFECT_API_AUTH_STRING), which
-every flow run needs to reach the Prefect API.
-
-It does NOT redact database/Slack credentials that individual tasks embed in
-their own Nextflow commands (see gb_prefect/tasks/nextflow.py) -- that
-is a separate, task-level concern this worker package does not touch.
+Database and Slack credentials are not covered here; gb_prefect/tasks/nextflow.py redacts those.
 """
 
 import logging
