@@ -125,7 +125,7 @@ def comparing_basic_taxon_data(data, accession, metadata_params):
     # Getting info from NCBI report
     taxon_id_ncbi = data["reports"][0].get("organism", "").get("tax_id")
     organism_name_ncbi = data["reports"][0].get("organism", "").get("organism_name")
-    common_name_ncbi = data["reports"][0].get("organism", "").get("common_name", "")
+    common_name_ncbi = data["reports"][0].get("organism", "").get("common_name") or ""
 
     # Taxon ID check
     query_taxon_id = (
@@ -167,7 +167,8 @@ def comparing_basic_taxon_data(data, accession, metadata_params):
     else:
         logging.info(f"No update required for scientific name of taxon ID {taxon_id_ncbi}")
 
-    if common_name != common_name_ncbi:
+    # Many species have no common name: NULL in Registry and missing in NCBI are the same, not a change
+    if (common_name or "") != common_name_ncbi:
         logging.info(
             f"Update required for common name of taxon ID {taxon_id_ncbi}: current common name in Registry is {common_name}, common name from NCBI is {common_name_ncbi}"
         )
