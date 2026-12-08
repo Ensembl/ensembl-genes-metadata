@@ -1,0 +1,104 @@
+%% nf-metro map of the assembly_metadata_update pipeline.
+%% Source of assembly_metadata_update_animated.svg -- regenerate with src/bash/render_metro_maps.sh.
+%% Each %%metro process line maps a station to the Nextflow process(es) it represents
+%% (regex on the fully qualified name, e.g. ASSEMBLY_METADATA_UPDATE:WRITE2DB). Patterns are
+%% anchored: WRITE2DB must not match INTEGRITY_WRITE2DB, nor TAXONOMY match TAXONOMY_CHECK.
+%%metro title: Assembly Metadata Update
+%%metro caption: Checks registered assemblies (a GCA list, or screened by release date) and updates their metadata. Slack messages cover assembly status changes only (with slack_report)
+%%metro line_order: span
+%%metro line_spread: centered
+%%metro line: checks | Metadata checks | #2db572
+%%metro line: integrity_fix | Integrity taxonomy fix | #0570b0
+%%metro line: skipped | Not updated, listed only | #9e9e9e
+%%metro line: slack | Assembly status change | #b07cd8
+%%metro line: taxonomy_pass | Taxonomy unchanged | #f5c542
+%%metro line: taxonomy_fix | Taxonomy update | #e63946
+%%metro grid: integrity | 0,0
+%%metro grid: integrity_fix_section | 1,0
+%%metro grid: fetch | 2,0
+%%metro grid: metadata | 3,0
+%%metro grid: taxonomy_section | 3,1
+%%metro grid: reporting | 4,0
+%%metro file: skipped_csv | CSV | Skipped GCAs
+%%metro file: checks_csv | CSV | report_track
+%%metro file: taxonomy_csv | CSV | report_track
+
+%%metro process: fetch_assemblies | (^|:)FETCH_ASSEMBLIES$
+%%metro process: integrity_checker | (^|:)INTEGRITY_CHECKER$
+%%metro process: integrity_taxonomy | (^|:)INTEGRITY_TAXONOMY$
+%%metro process: integrity_write2db | (^|:)INTEGRITY_WRITE2DB$
+%%metro process: fetch_metadata | (^|:)FETCH_METADATA$
+%%metro process: assembly_status | (^|:)ASSEMBLY_STATUS$
+%%metro process: assembly_refseq | (^|:)ASSEMBLY_REFSEQ$
+%%metro process: assembly_metrics | (^|:)ASSEMBLY_METRICS$
+%%metro process: assembly_name | (^|:)ASSEMBLY_NAME$
+%%metro process: bioproject | (^|:)BIOPROJECT$
+%%metro process: taxonomy_check | (^|:)TAXONOMY_CHECK$
+%%metro process: taxonomy | (^|:)TAXONOMY$
+%%metro process: species_checker | (^|:)SPECIES_CHECKER$
+%%metro process: write2db | (^|:)WRITE2DB$
+%%metro process: new_taxonomy | (^|:)NEW_TAXONOMY$
+%%metro process: report_update | (^|:)REPORT_UPDATE$
+
+graph LR
+    subgraph integrity [Integrity]
+        fetch_assemblies([Fetch assemblies])
+        integrity_checker([Check integrity])
+        fetch_assemblies -->|checks,integrity_fix,skipped| integrity_checker
+        skipped_csv[ ]
+        integrity_checker -->|skipped| skipped_csv
+    end
+
+    subgraph integrity_fix_section [Integrity fix]
+        integrity_taxonomy([Integrity taxonomy])
+        integrity_write2db([Write fix])
+        integrity_taxonomy -->|integrity_fix| integrity_write2db
+    end
+
+    subgraph fetch [NCBI metadata]
+        fetch_metadata([Fetch metadata])
+    end
+
+    subgraph metadata [Metadata checks]
+        assembly_refseq([RefSeq])
+        assembly_metrics([Assembly metrics])
+        assembly_name([Assembly name])
+        bioproject([BioProject])
+        assembly_status([Assembly status])
+        checks_csv[ ]
+        assembly_status -->|checks| checks_csv
+        assembly_refseq -->|checks| checks_csv
+        assembly_metrics -->|checks| checks_csv
+        assembly_name -->|checks| checks_csv
+        bioproject -->|checks| checks_csv
+    end
+
+    subgraph reporting [Slack]
+        report_update([Slack report])
+    end
+
+    subgraph taxonomy_section [Taxonomy]
+        taxonomy_check([Check taxonomy])
+        taxonomy([Keep taxonomy])
+        species_checker([Check species])
+        write2db([Write taxonomy])
+        new_taxonomy([New taxonomy])
+        taxonomy_csv[ ]
+        taxonomy_check -->|taxonomy_pass| taxonomy
+        taxonomy_check -->|taxonomy_fix| species_checker
+        species_checker -->|taxonomy_fix| write2db
+        write2db -->|taxonomy_fix| new_taxonomy
+        taxonomy -->|taxonomy_pass| taxonomy_csv
+        new_taxonomy -->|taxonomy_fix| taxonomy_csv
+    end
+
+    integrity_checker -->|integrity_fix| integrity_taxonomy
+    integrity_checker -->|checks| fetch_metadata
+    integrity_write2db -->|checks| fetch_metadata
+    fetch_metadata -->|taxonomy_pass,taxonomy_fix| taxonomy_check
+    fetch_metadata -->|checks,slack| assembly_status
+    fetch_metadata -->|checks| assembly_refseq
+    fetch_metadata -->|checks| assembly_metrics
+    fetch_metadata -->|checks| assembly_name
+    fetch_metadata -->|checks| bioproject
+    assembly_status -->|slack| report_update

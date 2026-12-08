@@ -1,30 +1,35 @@
-"""Shared parameter bundles for the assembly registry/update Prefect tasks and flows."""
+"""Parameter bundles shared by tasks and flows."""
 
+import json
 from dataclasses import dataclass
-from typing import Optional
+from typing import Any, Dict, Optional
 
 
 @dataclass(frozen=True)
 class PipelineCredentials:
-    """Credential JSON strings passed through to a Nextflow pipeline run.
+    """Credentials for a pipeline run, as JSON strings.
 
     Attributes:
-        metadata_params_string: JSON string with metadata database connection parameters.
-        slack_params: JSON string with Slack bot connection parameters. Required only when
-            Slack reporting is enabled.
+        metadata_params_string: Metadata DB connection.
+        slack_params: Slack bot connection; only needed for Slack reports.
     """
 
     metadata_params_string: str
     slack_params: Optional[str] = None
 
+    @property
+    def metadata_db_params(self) -> Dict[str, Any]:
+        """Metadata DB connection as a dict, for code connecting to the DB itself."""
+        return json.loads(self.metadata_params_string)
+
 
 @dataclass(frozen=True)
 class TaskRunOptions:
-    """Execution-control flags for a Prefect task, separate from its pipeline inputs.
+    """Execution flags for a task.
 
     Attributes:
-        dry_run: If True, build the sbatch script without submitting it.
-        create_artifact: If True, create a Prefect artifact summarizing the run.
+        dry_run: Write and log the command without running it.
+        create_artifact: Publish a run-summary artifact.
     """
 
     dry_run: bool = False

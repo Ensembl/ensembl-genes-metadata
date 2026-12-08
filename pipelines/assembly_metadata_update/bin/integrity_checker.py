@@ -22,13 +22,17 @@ import json
 from gb_metadata.db_utils import execute_query
 
 
-def records_checker(accession: str, metadata_params: dict, delete_records: bool = False) -> str:
+def records_checker(accession: str, metadata_params: dict, delete_records: bool = False) -> tuple:
     """
     Check whether an accession has the expected metadata records.
 
     Returns:
-        True  -> all required records exist
-        False -> one or more required records are missing (and may be deleted if delete_records=True)
+        (status, accession), where status is one of:
+        correct         -> all required records exist
+        taxonomy_update -> only taxonomy_name is missing (accession is then the lowest_taxon_id)
+        delete          -> records are missing, no annotation (deleted if delete_records=True)
+        check           -> records are missing but there is an annotation, review manually
+        not_found       -> the accession is not in the assembly table, nothing to update
     """
     logging.info(
         "Connecting to Assembly metadata database to retrieve the assembly_id of GCA: %s",
@@ -43,9 +47,8 @@ def records_checker(accession: str, metadata_params: dict, delete_records: bool 
     rows = execute_query(query_assembly_id, metadata_params)
 
     if not rows:
-        msg = f"Accession {accession} not found in assembly table. Nothing to check."
-        logging.warning(msg)
-        raise ValueError(msg)
+        logging.warning("Accession %s not found in assembly table. Nothing to check.", accession)
+        return "not_found", accession
 
     assembly_id = rows[0][0]
 
@@ -137,10 +140,11 @@ def records_checker(accession: str, metadata_params: dict, delete_records: bool 
 
             if delete_records:
                 query_dic = {
-                    "assembly": f"DELETE FROM assembly WHERE assembly_id = '{assembly_id}'",
                     "assembly_metrics": f"DELETE FROM assembly_metrics WHERE assembly_id = '{assembly_id}'",
                     "organism": f"DELETE FROM organism WHERE assembly_id = '{assembly_id}'",
                     "bioproject": f"DELETE FROM bioproject WHERE assembly_id = '{assembly_id}'",
+                    # Last, so a run killed midway still finds the assembly and finishes the clean-up
+                    "assembly": f"DELETE FROM assembly WHERE assembly_id = '{assembly_id}'",
                 }
                 for table, query in query_dic.items():
                     logging.info(f"Deleting records from {table} for assembly_id {assembly_id}")

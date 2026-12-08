@@ -75,6 +75,8 @@ workflow ASSEMBLY_METADATA_UPDATE {
             return gca_value
             check: status == 'check'
             return gca_value
+            not_found: status == 'not_found'
+            return gca_value
         }
         .set { integrity_check_results }
 
@@ -128,7 +130,9 @@ workflow ASSEMBLY_METADATA_UPDATE {
         }
 
     if (params.slack_report) {
-        REPORT_UPDATE(all_output.report)
+        // Only assembly status changes are sent to Slack (SLACK_CHECK_TYPES in bin/report_update.py);
+        // every other check, RefSeq included, is recorded in report_track.csv only.
+        REPORT_UPDATE(all_output.report.filter { row -> row[1] == 'asm_status' })
     }
 
     integrity_check_results.deleted.collectFile(
@@ -137,6 +141,11 @@ workflow ASSEMBLY_METADATA_UPDATE {
 
     integrity_check_results.check.collectFile(
         name: "${params.output_dir}/to_manually_check_GCAS.csv"
+    ) { gca_value -> "${gca_value}\n" }
+
+    // Not in the assembly table (any more): skipped by every later step, only reported here.
+    integrity_check_results.not_found.collectFile(
+        name: "${params.output_dir}/not_found_GCAS.csv"
     ) { gca_value -> "${gca_value}\n" }
 
 

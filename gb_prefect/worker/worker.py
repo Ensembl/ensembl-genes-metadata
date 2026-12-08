@@ -1,15 +1,7 @@
 """Prefect worker that submits flow runs as Slurm jobs via the `sbatch` CLI.
 
-This cluster has `slurmrestd`/JWT token issuance unavailable for this project
-(the Codon Submitter VM was specifically provisioned for direct Slurm CLI
-access instead), so this does not use Slurm's REST API the way prefect-slurm's
-SlurmWorker does. Job submission goes through `sbatch` directly, run as an
-async subprocess so the worker's polling loops are never blocked waiting on
-a Slurm job to finish.
-
-As with any Prefect worker, the whole flow run -- including any task that
-shells out to Nextflow -- executes inside a single Slurm job; tasks are not
-separate Slurm jobs.
+Used instead of prefect-slurm because slurmrestd/JWT tokens are unavailable to this project.
+The whole flow run, tasks included, is one Slurm job.
 """
 
 import logging
@@ -46,7 +38,7 @@ SLURM_JOB_ID_PATTERN = re.compile(r"Submitted batch job (\d+)")
 class SlurmCliWorker(
     BaseWorker[SlurmCliWorkerConfiguration, SlurmCliWorkerTemplateVariables, BaseWorkerResult]
 ):
-    """A Prefect worker that submits flow runs as Slurm jobs via `sbatch`."""
+    """Submits flow runs as Slurm jobs via `sbatch`."""
 
     type: str = "slurm-cli"
     job_configuration = SlurmCliWorkerConfiguration
