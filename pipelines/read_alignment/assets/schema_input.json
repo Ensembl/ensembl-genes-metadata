@@ -18,8 +18,8 @@
             "assembly_accession": {
                 "type": "string",
                 "description": "Genome assembly accession",
-                "pattern": "^GCA_\\d{9}\\.\\d$",
-                "errorMessage": "GCA must be in the format GCA_000000000.0"
+                "pattern": "^GC[AF]_\\d{9}\\.\\d$",
+                "errorMessage": "GC[AF] must be in the format GC[AF]_000000000.0"
             },
             "platform": {
                 "type": "string",
