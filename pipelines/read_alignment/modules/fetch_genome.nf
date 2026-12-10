@@ -31,7 +31,7 @@ process FETCH_GENOME {
     input:
     val meta    
     output:
-    tuple val(meta), path("*.fna"), emit: fasta_file_output
+    tuple val(meta), path("*.{fna,fa}"), emit: fasta_file_output
     path "versions.yml", emit: versions_file
     
     script:
@@ -47,9 +47,10 @@ process FETCH_GENOME {
         fetch_genome.py \
             --output_dir . \
             --gca ${meta.gca} \
-            --ncbi_base ${params.ncbiBaseUrl}
+    #        --ncbi_base ${params.ncbiBaseUrl}
 
-        downloaded_genome=\$(find . -maxdepth 1 -type f -name "*.fna" | head -n 1)
+        #downloaded_genome=\$(find . -maxdepth 1 -type f -name "*.fna" | head -n 1)
+        downloaded_genome=\$(find . -maxdepth 1 -type f \\( -name "*.fna" -o -name "*.fa" \\) | head -n 1)
 
         if [[ -z "\$downloaded_genome" ]]; then
             echo "No genome FASTA found for ${meta.gca}" >&2
