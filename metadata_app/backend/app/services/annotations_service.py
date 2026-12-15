@@ -10,9 +10,11 @@ import re
 from fastapi import HTTPException
 from metadata_app.backend.app.core.database import get_db_connection
 from metadata_app.backend.app.services.taxonomy_service import (
-    get_descendant_taxa,
     load_clade_data,
     assign_clade_and_species,
+)
+from metadata_app.backend.app.services.filter_scope_service import (
+    add_scope_conditions,
 )
 
 ENSEMBL_ORGANISMS_FTP_BASE_URL = "https://ftp.ebi.ac.uk/pub/ensemblorganisms"
@@ -97,7 +99,17 @@ def build_ensemblorganisms_ftp_url(row):
     return f"{ENSEMBL_ORGANISMS_FTP_BASE_URL}/" f"{accession_path}/{provider}/{annotation_date}/"
 
 
-def query_meta_registry(annotation_date, taxon_id, bioproject_id, group_name, gca):
+def query_meta_registry(
+    annotation_date,
+    taxon_id,
+    bioproject_id,
+    group_name,
+    gca,
+    *,
+    include_internal_ids=False,
+    gb_statuses=None,
+    annotation_methods=None,
+):
     """Get annotataions"""
     try:
         # Connect to database
@@ -128,42 +140,13 @@ def query_meta_registry(annotation_date, taxon_id, bioproject_id, group_name, gc
             # Build dynamic SQL filtering
             conditions = []
             parameters = []
-            project_conditions = []
-
-            if bioproject_id:
-                project_conditions.append(f"b.bioproject_id IN ({','.join(['%s'] * len(bioproject_id))})")
-                parameters.extend(bioproject_id)
-                logging.info(f"Filtering by BioProject IDs: {', '.join(bioproject_id)}")
-
-            if group_name:
-                project_conditions.append(f"g.group_name IN ({','.join(['%s'] * len(group_name))})")
-                parameters.extend(group_name)
-                logging.info(f"Filtering by group name: {', '.join(group_name)}")
-
-            if len(project_conditions) == 1:
-                conditions.append(project_conditions[0])
-            elif len(project_conditions) > 1:
-                conditions.append(f"({' OR '.join(project_conditions)})")
-
-            if taxon_id:
-                all_descendant_taxa = set()
-                for tax_id in taxon_id:
-                    descendant_taxa = get_descendant_taxa(tax_id)
-                    if not descendant_taxa:
-                        logging.warning(f"No descendants found for taxon ID {tax_id}")
-                    all_descendant_taxa.update(descendant_taxa)
-
-                if not all_descendant_taxa:
-                    raise HTTPException(
-                        status_code=400,
-                        detail=f"No descendant taxa found for any of the provided Taxon IDs: {', '.join(map(str, taxon_id))}",
-                    )
-
-                conditions.append(f"s.lowest_taxon_id IN ({','.join(['%s'] * len(all_descendant_taxa))})")
-                parameters.extend(all_descendant_taxa)
-                logging.info(
-                    f"Filtering by lowest taxon IDs: {', '.join(str(id) for id in all_descendant_taxa)}"
-                )
+            add_scope_conditions(
+                conditions,
+                parameters,
+                bioproject_id=bioproject_id,
+                group_name=group_name,
+                taxon_id=taxon_id,
+            )
 
             if annotation_date:
                 logging.info(f"Retrieving annotation for annotation date {annotation_date}.")
@@ -181,6 +164,20 @@ def query_meta_registry(annotation_date, taxon_id, bioproject_id, group_name, gc
                 conditions.append(f"gb.gca_accession IN ({gca_list_filter})")
                 parameters.extend(gca)
                 logging.info(f"Filtering by GCA: {', '.join(gca)}")
+
+            if gb_statuses:
+                if isinstance(gb_statuses, str):
+                    gb_statuses = [gb_statuses]
+                conditions.append(f"gb.gb_status IN ({','.join(['%s'] * len(gb_statuses))})")
+                parameters.extend(gb_statuses)
+                logging.info(f"Filtering by genebuild statuses: {', '.join(gb_statuses)}")
+
+            if annotation_methods:
+                if isinstance(annotation_methods, str):
+                    annotation_methods = [annotation_methods]
+                conditions.append(f"gb.annotation_method IN ({','.join(['%s'] * len(annotation_methods))})")
+                parameters.extend(annotation_methods)
+                logging.info(f"Filtering by annotation methods: {', '.join(annotation_methods)}")
 
             conditions.append("gb.last_attempt = 1")
             where_clause = " WHERE " + " AND ".join(conditions)
@@ -347,9 +344,10 @@ def query_meta_registry(annotation_date, taxon_id, bioproject_id, group_name, gc
                 metric_name, pd.Series(pd.NA, index=df_meta_genebuild.index)
             )
 
-        df_meta_genebuild = df_meta_genebuild.drop(
-            columns=["genebuild_status_id", "assembly_id", "genebuild.id"], errors="ignore"
-        )
+        if not include_internal_ids:
+            df_meta_genebuild = df_meta_genebuild.drop(
+                columns=["genebuild_status_id", "assembly_id", "genebuild.id"], errors="ignore"
+            )
 
         # Add clade, species, and genus information
         clade_data = load_clade_data()
