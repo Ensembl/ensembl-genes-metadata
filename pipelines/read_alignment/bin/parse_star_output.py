@@ -57,9 +57,7 @@ keys_to_extract = {
 }
 
 
-def parse_star_output(
-    file_path: str, keys: dict, extra_parameters: Dict[str, str]
-) -> str:
+def parse_star_output(file_path: str, keys: dict, extra_parameters: Dict[str, str]) -> str:
     """Parse STAR Log file
 
     Args:
@@ -118,12 +116,8 @@ __version__ = "1.0.0"
 
 def parse_args():
     """Parse command line arguments."""
-    parser = argparse.ArgumentParser(
-        description="Parse STAR output and create JSON with specified keys"
-    )
-    parser.add_argument(
-        "--file_path", required=True, type=str, help="Path to the STAR output file"
-    )
+    parser = argparse.ArgumentParser(description="Parse STAR output and create JSON with specified keys")
+    parser.add_argument("--file_path", required=True, type=str, help="Path to the STAR output file")
     parser.add_argument(
         "--extra_parameters",
         required=False,
@@ -136,9 +130,7 @@ def parse_args():
         version=f"%(prog)s {__version__}",
     )
     for key in keys_to_extract:
-        parser.add_argument(
-            f"--{key}", action="store_true", help=f"Include {key} in output JSON"
-        )
+        parser.add_argument(f"--{key}", action="store_true", help=f"Include {key} in output JSON")
     return parser.parse_args()
 
 
@@ -154,9 +146,7 @@ def main():
         if options.get(key)
     }
 
-    output_json = parse_star_output(
-        args.file_path, keys_to_include, args.extra_parameters
-    )
+    output_json = parse_star_output(args.file_path, keys_to_include, args.extra_parameters)
     return output_json
 
 

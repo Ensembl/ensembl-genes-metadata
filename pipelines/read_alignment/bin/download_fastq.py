@@ -36,6 +36,8 @@ import time
 import sys
 import argparse
 
+__version__ = "1.0.0"
+
 
 def md5_old(file_path: str) -> str:
     """Calculate the MD5 checksum of a file."""
@@ -76,9 +78,7 @@ def file_is_valid(path: str, expected_md5: str) -> bool:
     return os.path.exists(path) and md5(path) == expected_md5 and gzip_ok(path)
 
 
-def ensure_file1(
-    url: str, final_path: str, expected_md5: str, max_retries: int = 3
-) -> None:
+def ensure_file1(url: str, final_path: str, expected_md5: str, max_retries: int = 3) -> None:
     """
     Use final_path if it already exists and is valid.
     Otherwise download to a temp file, validate, and atomically replace final_path.
@@ -115,13 +115,8 @@ def ensure_file1(
             time.sleep(1)
 
     raise RuntimeError(
-        f"ERROR: failed to obtain a valid file for "
-        f"{final_path} after {max_retries} attempts"
+        f"ERROR: failed to obtain a valid file for " f"{final_path} after {max_retries} attempts"
     )
-
-import os
-import time
-import subprocess
 
 
 def download_file(url: str, dest: str) -> None:
@@ -131,9 +126,9 @@ def download_file(url: str, dest: str) -> None:
             "wget",
             "-q",
             "--continue",
-            #"--timeout=120",
-            #"--read-timeout=120",
-            #"--tries=4",
+            # "--timeout=120",
+            # "--read-timeout=120",
+            # "--tries=4",
             "-O",
             dest,
             f"ftp://{url}",
@@ -156,41 +151,32 @@ def ensure_file(
 
     for attempt in range(max_retries):
         try:
-            #if os.path.exists(tmp_path):
-            #    os.remove(tmp_path)
 
             download_file(url, tmp_path)
 
             if not gzip_ok(tmp_path):
-                raise ValueError(
-                    f"gzip check failed for {tmp_path}"
-                )
+                raise ValueError(f"gzip check failed for {tmp_path}")
 
             if md5(tmp_path) != expected_md5:
-                raise ValueError(
-                    f"MD5 check failed for {tmp_path}"
-                )
+                raise ValueError(f"MD5 check failed for {tmp_path}")
 
             os.replace(tmp_path, final_path)
             return
 
         except (subprocess.CalledProcessError, ValueError) as e:
 
-            #if os.path.exists(tmp_path):
+            # if os.path.exists(tmp_path):
             #    os.remove(tmp_path)
 
             if attempt == max_retries - 1:
                 raise RuntimeError(
-                    f"Download failed for {final_path} "
-                    f"after {max_retries} attempts" 
-                    ) from e
+                    f"Download failed for {final_path} " f"after {max_retries} attempts"
+                ) from e
 
             # 30 sec, then 60 sec, then 90 sec...
             delay = 30 * (attempt + 1)
 
-            print(
-                f"Download attempt {attempt + 1}/{max_retries} failed: {e}"
-            )
+            print(f"Download attempt {attempt + 1}/{max_retries} failed: {e}")
             print(f"Retrying in {delay} seconds...")
 
             time.sleep(delay)
@@ -200,22 +186,18 @@ def ensure_file(
             if os.path.exists(tmp_path):
                 os.remove(tmp_path)
 
-__version__ = "1.0.0"
-
 
 def main():
     """Main function to handle command-line arguments and download files."""
     # Parse command-line arguments
     parser = argparse.ArgumentParser()
-    # parser.add_argument("--taxon_id")
-    # parser.add_argument("--gca")
+
     parser.add_argument("--run_accession")
     parser.add_argument("--url1")
     parser.add_argument("--url2", default="")
     parser.add_argument("--md5_1")
     parser.add_argument("--md5_2", default="")
     parser.add_argument("--outDir")
-    # parser.add_argument("--genomeFile")
     parser.add_argument("--paired", default=False, action="store_true")
     parser.add_argument(
         "--version",

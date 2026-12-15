@@ -42,13 +42,9 @@ from urllib.parse import unquote
 
 import requests
 
-
 ENSEMBL_BASE = "https://ftp.ebi.ac.uk/pub/ensemblorganisms"
 
-NCBI_BASE = (
-    "https://api.ncbi.nlm.nih.gov/datasets/v2/"
-    "genome/accession"
-)
+NCBI_BASE = "https://api.ncbi.nlm.nih.gov/datasets/v2/" "genome/accession"
 
 NCBI_FTP = "https://ftp.ncbi.nlm.nih.gov/genomes/all"
 
@@ -62,6 +58,7 @@ LOG = logging.getLogger("fetch_genome")
 # ============================================================
 # HTTP utilities
 # ============================================================
+
 
 def get_with_retries(
     url: str,
@@ -85,13 +82,9 @@ def get_with_retries(
                     retry_after = response.headers.get("Retry-After")
 
                     try:
-                        wait = (
-                            min(float(retry_after), 300)
-                            if retry_after
-                            else min(2 ** attempt, 60)
-                        )
+                        wait = min(float(retry_after), 300) if retry_after else min(2**attempt, 60)
                     except ValueError:
-                        wait = min(2 ** attempt, 60)
+                        wait = min(2**attempt, 60)
 
                     response.close()
                     LOG.warning(
@@ -109,7 +102,7 @@ def get_with_retries(
             if attempt == max_retries - 1:
                 raise
 
-            wait = min(2 ** attempt, 60)
+            wait = min(2**attempt, 60)
             LOG.warning("Connection error. Retrying in %ss", wait)
             time.sleep(wait)
 
@@ -121,9 +114,7 @@ def download_file(url: str, destination: Path) -> Path:
 
     destination.parent.mkdir(parents=True, exist_ok=True)
 
-    temporary = destination.with_name(
-        destination.name + ".part"
-    )
+    temporary = destination.with_name(destination.name + ".part")
 
     try:
         with get_with_retries(
@@ -133,9 +124,7 @@ def download_file(url: str, destination: Path) -> Path:
         ) as response:
 
             with open(temporary, "wb") as fout:
-                for chunk in response.iter_content(
-                    chunk_size=1024 * 1024
-                ):
+                for chunk in response.iter_content(chunk_size=1024 * 1024):
                     if chunk:
                         fout.write(chunk)
 
@@ -154,6 +143,7 @@ def download_file(url: str, destination: Path) -> Path:
 # ============================================================
 # Directory listing parser
 # ============================================================
+
 
 class DirectoryParser(HTMLParser):
     """Extract directory links from an HTTP directory listing."""
@@ -187,6 +177,7 @@ def list_directories(url: str) -> list[str]:
 # Ensembl Organisms
 # ============================================================
 
+
 def ensembl_assembly_path(gca: str) -> str:
     """Construct Ensembl assembly path ending in /ensembl/."""
 
@@ -197,13 +188,7 @@ def ensembl_assembly_path(gca: str) -> str:
 
     number, version = match.groups()
 
-    return (
-        f"{ENSEMBL_BASE}/GCA/"
-        f"{number[:3]}/"
-        f"{number[3:6]}/"
-        f"{number[6:9]}/"
-        f"{version}/ensembl/"
-    )
+    return f"{ENSEMBL_BASE}/GCA/" f"{number[:3]}/" f"{number[3:6]}/" f"{number[6:9]}/" f"{version}/ensembl/"
 
 
 def find_ensembl_genome(gca: str) -> str | None:
@@ -217,20 +202,13 @@ def find_ensembl_genome(gca: str) -> str | None:
         releases = list_directories(base_url)
 
     except requests.HTTPError as exc:
-        if (
-            exc.response is not None
-            and exc.response.status_code == 404
-        ):
+        if exc.response is not None and exc.response.status_code == 404:
             LOG.info("%s not available in Ensembl", gca)
             return None
         raise
 
     releases = sorted(
-        [
-            r for r in releases
-            if re.fullmatch(r"\d{4}_\d{2}", r)
-            and 1 <= int(r.split("_")[1]) <= 12
-        ],
+        [r for r in releases if re.fullmatch(r"\d{4}_\d{2}", r) and 1 <= int(r.split("_")[1]) <= 12],
         reverse=True,
     )
 
@@ -242,9 +220,7 @@ def find_ensembl_genome(gca: str) -> str | None:
 
     for release in releases:
 
-        genome_url = (
-            f"{base_url}{release}/genome/unmasked.fa.bgz"
-        )
+        genome_url = f"{base_url}{release}/genome/unmasked.fa.bgz"
 
         try:
             with get_with_retries(
@@ -256,10 +232,7 @@ def find_ensembl_genome(gca: str) -> str | None:
                 return genome_url
 
         except requests.HTTPError as exc:
-            if (
-                exc.response is not None
-                and exc.response.status_code == 404
-            ):
+            if exc.response is not None and exc.response.status_code == 404:
                 continue
             raise
 
@@ -273,9 +246,7 @@ def decompress_bgzf(
 ) -> Path:
     """Decompress BGZF to a temporary FASTA."""
 
-    temporary = output_fasta.with_name(
-        output_fasta.name + ".part"
-    )
+    temporary = output_fasta.with_name(output_fasta.name + ".part")
 
     try:
         with gzip.open(compressed, "rb") as fin:
@@ -324,6 +295,7 @@ def download_from_ensembl(
 # NCBI assembly report
 # ============================================================
 
+
 def ncbi_assembly_base(gca: str) -> str:
     """Construct NCBI FTP parent directory."""
 
@@ -334,12 +306,7 @@ def ncbi_assembly_base(gca: str) -> str:
 
     number = match.group(1)
 
-    return (
-        f"{NCBI_FTP}/GCA/"
-        f"{number[:3]}/"
-        f"{number[3:6]}/"
-        f"{number[6:9]}"
-    )
+    return f"{NCBI_FTP}/GCA/" f"{number[:3]}/" f"{number[3:6]}/" f"{number[6:9]}"
 
 
 def download_ncbi_assembly_report(
@@ -360,9 +327,7 @@ def download_ncbi_assembly_report(
     matches = re.findall(pattern, html)
 
     if not matches:
-        raise RuntimeError(
-            f"Assembly directory not found for {gca}"
-        )
+        raise RuntimeError(f"Assembly directory not found for {gca}")
 
     assembly_dir = matches[0]
     filename = f"{assembly_dir}_assembly_report.txt"
@@ -382,6 +347,7 @@ def download_ncbi_assembly_report(
 # NCBI Datasets genome download
 # ============================================================
 
+
 def download_and_extract(
     url: str,
     output_dir: Path,
@@ -398,23 +364,17 @@ def download_and_extract(
             members = [
                 member
                 for member in archive.infolist()
-                if not member.is_dir()
-                and member.filename.endswith(".fna")
+                if not member.is_dir() and member.filename.endswith(".fna")
             ]
 
             if len(members) != 1:
-                raise RuntimeError(
-                    "Expected one genomic FASTA in NCBI ZIP, "
-                    f"found {len(members)}"
-                )
+                raise RuntimeError("Expected one genomic FASTA in NCBI ZIP, " f"found {len(members)}")
 
             member = members[0]
 
             raw_fasta = output_dir / f"{member.filename.split('/')[-1]}"
 
-            temporary = raw_fasta.with_name(
-                raw_fasta.name + ".part"
-            )
+            temporary = raw_fasta.with_name(raw_fasta.name + ".part")
 
             try:
                 with archive.open(member) as fin:
@@ -443,9 +403,7 @@ def download_from_ncbi(
     """Download genomic FASTA using NCBI Datasets API."""
 
     ncbi_url = (
-        f"{NCBI_BASE}/{gca}/download"
-        "?include_annotation_type=GENOME_FASTA"
-        "&hydrated=FULLY_HYDRATED"
+        f"{NCBI_BASE}/{gca}/download" "?include_annotation_type=GENOME_FASTA" "&hydrated=FULLY_HYDRATED"
     )
 
     LOG.info("Downloading genome from NCBI: %s", gca)
@@ -459,6 +417,7 @@ def download_from_ncbi(
 # ============================================================
 # Assembly report mapping
 # ============================================================
+
 
 def parse_assembly_report(
     assembly_report: Path,
@@ -482,28 +441,20 @@ def parse_assembly_report(
             cols = line.rstrip("\n").split("\t")
 
             if len(cols) < 7:
-                raise ValueError(
-                    f"Malformed assembly report row: {line}"
-                )
+                raise ValueError(f"Malformed assembly report row: {line}")
 
             seq_role = cols[1]
             assigned_molecule = cols[2]
             genbank = cols[4]
             refseq = cols[6]
 
-            if (
-                seq_role == "assembled-molecule"
-                and assigned_molecule.lower() != "na"
-            ):
+            if seq_role == "assembled-molecule" and assigned_molecule.lower() != "na":
                 ensembl_name = assigned_molecule
             else:
                 ensembl_name = genbank
 
             if ensembl_name.lower() == "na":
-                raise ValueError(
-                    "Cannot determine name for "
-                    f"assembly report row: {line.strip()}"
-                )
+                raise ValueError("Cannot determine name for " f"assembly report row: {line.strip()}")
 
             if genbank.lower() != "na":
                 mapping[genbank] = ensembl_name
@@ -519,6 +470,7 @@ def parse_assembly_report(
 # ============================================================
 # FASTA header processing
 # ============================================================
+
 
 def process_fasta_headers(
     input_fasta: Path,
@@ -538,9 +490,7 @@ def process_fasta_headers(
     Always writes to a temporary file first.
     """
 
-    temporary = output_fasta.with_name(
-        output_fasta.name + ".part"
-    )
+    temporary = output_fasta.with_name(output_fasta.name + ".part")
 
     count = 0
     seen = set()
@@ -559,26 +509,18 @@ def process_fasta_headers(
 
                         elif source == "ncbi":
                             if mapping is None:
-                                raise ValueError(
-                                    "NCBI mapping is required"
-                                )
+                                raise ValueError("NCBI mapping is required")
 
                             if accession not in mapping:
-                                raise ValueError(
-                                    f"No mapping for {accession}"
-                                )
+                                raise ValueError(f"No mapping for {accession}")
 
                             new_name = mapping[accession]
 
                         else:
-                            raise ValueError(
-                                f"Unknown genome source: {source}"
-                            )
+                            raise ValueError(f"Unknown genome source: {source}")
 
                         if new_name in seen:
-                            raise ValueError(
-                                f"Duplicate FASTA header: {new_name}"
-                            )
+                            raise ValueError(f"Duplicate FASTA header: {new_name}")
 
                         seen.add(new_name)
                         count += 1
@@ -589,14 +531,10 @@ def process_fasta_headers(
                         fout.write(line)
 
         if count == 0:
-            raise RuntimeError(
-                f"No FASTA headers found in {input_fasta}"
-            )
+            raise RuntimeError(f"No FASTA headers found in {input_fasta}")
 
         if temporary.stat().st_size == 0:
-            raise RuntimeError(
-                "Processed FASTA is empty"
-            )
+            raise RuntimeError("Processed FASTA is empty")
 
         temporary.replace(output_fasta)
 
@@ -614,6 +552,7 @@ def process_fasta_headers(
 # ============================================================
 # Main genome retrieval
 # ============================================================
+
 
 def fetch_genome(
     gca: str,
@@ -675,9 +614,7 @@ def fetch_genome(
             output_dir,
         )
 
-        mapping = parse_assembly_report(
-            assembly_report
-        )
+        mapping = parse_assembly_report(assembly_report)
 
     # --------------------------------------------------------
     # Step 4: Process headers
@@ -710,13 +647,11 @@ def fetch_genome(
 # CLI
 # ============================================================
 
-def main():
 
+def main():
+    """Command-line interface for fetch_genome.py."""
     parser = argparse.ArgumentParser(
-        description=(
-            "Download genome from Ensembl or NCBI "
-            "and standardize FASTA headers."
-        )
+        description=("Download genome from Ensembl or NCBI " "and standardize FASTA headers.")
     )
 
     parser.add_argument(
@@ -752,7 +687,7 @@ def main():
 
         print(f"\nGenome ready: {fasta}")
 
-    except Exception as exc:
+    except Exception as exc: #pylint: disable=broad-exception-caught
         LOG.error("Genome retrieval failed: %s", exc)
         sys.exit(1)
 

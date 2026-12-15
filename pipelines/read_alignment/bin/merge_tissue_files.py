@@ -65,9 +65,7 @@ if __name__ == "__main__":
 
     parser = argparse.ArgumentParser()
     parser.add_argument("--input", required=True, help="list of dictionaries")
-    parser.add_argument(
-        "--output", required=True, help="Directory for CSVs and merged BAMs"
-    )
+    parser.add_argument("--output", required=True, help="Directory for CSVs and merged BAMs")
     parser.add_argument(
         "--version",
         action="version",

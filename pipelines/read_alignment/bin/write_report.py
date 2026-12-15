@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Download the CSV file and enrich it with paths to BAM, CRAM, \
     and BigWig files based on the provided base directory."""
+
 # pylint: disable=pointless-string-statement
 import argparse
 from pathlib import Path
@@ -95,20 +96,14 @@ def enrich_csv_with_paths(  # pylint: disable=too-many-statements, too-many-loca
 
                 if file_fw or file_rw:
                     # Stranded data
-                    df.loc[idx, "forward_bw_file"] = (
-                        str(file_fw[0].relative_to(base_dir)) if file_fw else ""
-                    )
-                    df.loc[idx, "reverse_bw_file"] = (
-                        str(file_rw[0].relative_to(base_dir)) if file_rw else ""
-                    )
+                    df.loc[idx, "forward_bw_file"] = str(file_fw[0].relative_to(base_dir)) if file_fw else ""
+                    df.loc[idx, "reverse_bw_file"] = str(file_rw[0].relative_to(base_dir)) if file_rw else ""
                     df.loc[idx, "bw_file"] = ""
 
                 else:
                     # Unstranded data: one BigWig
                     bw_files = list(tissue_dir.glob("*.bw"))
-                    df.loc[idx, "bw_file"] = (
-                        str(bw_files[0].relative_to(base_dir)) if bw_files else ""
-                    )
+                    df.loc[idx, "bw_file"] = str(bw_files[0].relative_to(base_dir)) if bw_files else ""
                     df.loc[idx, "forward_bw_file"] = ""
                     df.loc[idx, "reverse_bw_file"] = ""
 
@@ -117,26 +112,22 @@ def enrich_csv_with_paths(  # pylint: disable=too-many-statements, too-many-loca
                 file_fw = list(bam_path.glob("*forward_strand.bw"))
                 file_rw = list(bam_path.glob("*reverse_strand.bw"))
                 if file_fw or file_rw:
-                    df.loc[idx, "forward_bw_file"] = (
-                        str(file_fw[0].relative_to(base_dir)) if file_fw else ""
-                    )
-                    df.loc[idx, "reverse_bw_file"] = (
-                        str(file_rw[0].relative_to(base_dir)) if file_rw else ""
-                    )
+                    df.loc[idx, "forward_bw_file"] = str(file_fw[0].relative_to(base_dir)) if file_fw else ""
+                    df.loc[idx, "reverse_bw_file"] = str(file_rw[0].relative_to(base_dir)) if file_rw else ""
                     df.loc[idx, "bw_file"] = ""
 
                 else:
                     # Long-read / unstranded
                     bw_files = list(bam_path.glob("*.bw"))
 
-                    df.loc[idx, "bw_file"] = (
-                        str(bw_files[0].relative_to(base_dir)) if bw_files else ""
-                    )
+                    df.loc[idx, "bw_file"] = str(bw_files[0].relative_to(base_dir)) if bw_files else ""
                     df.loc[idx, "forward_bw_file"] = ""
                     df.loc[idx, "reverse_bw_file"] = ""
 
     df.to_csv(output_csv, index=False)
     print(f"[✓] Output saved to {output_csv}")
+
+
 __version__ = "1.0.0"
 
 if __name__ == "__main__":
@@ -149,12 +140,8 @@ if __name__ == "__main__":
         required=False,
         help="Host",
     )
-    parser.add_argument(
-        "--user", type=str, default="ensadmin", required=False, help="User"
-    )
-    parser.add_argument(
-        "--password", type=str, default="ensembl", required=False, help="Password"
-    )
+    parser.add_argument("--user", type=str, default="ensadmin", required=False, help="User")
+    parser.add_argument("--password", type=str, default="ensembl", required=False, help="Password")
     parser.add_argument(
         "--database",
         default="gb_transcriptomic_registry",
@@ -164,12 +151,8 @@ if __name__ == "__main__":
     )
     parser.add_argument("--port", default=4527, type=int, required=False, help="Port")
     parser.add_argument("--csv", required=True, help="Input CSV path")
-    parser.add_argument(
-        "--base_dir", required=True, help="Base directory where outputs are stored"
-    )
-    parser.add_argument(
-        "--out", default="enriched_output.csv", help="Output CSV filename"
-    )
+    parser.add_argument("--base_dir", required=True, help="Base directory where outputs are stored")
+    parser.add_argument("--out", default="enriched_output.csv", help="Output CSV filename")
     parser.add_argument(
         "--merge_tissue",
         type=str,
@@ -196,6 +179,4 @@ if __name__ == "__main__":
     engine = create_engine(
         f"mysql+pymysql://{args.user}:{args.password}@{args.host}:{args.port}/{args.database}"
     )
-    enrich_csv_with_paths(
-        args.csv, args.base_dir, args.out, args.merge_tissue, args.bam2bigWig, engine
-    )
+    enrich_csv_with_paths(args.csv, args.base_dir, args.out, args.merge_tissue, args.bam2bigWig, engine)

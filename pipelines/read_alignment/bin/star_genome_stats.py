@@ -15,6 +15,7 @@ Output:
         "genomeChrBinNbits": <value>
     }
 """
+
 import argparse
 import json
 import math
@@ -48,9 +49,7 @@ def genome_stats(fasta_file: Path, read_length: int) -> dict:
 
     genomeSAindexNbases = min(14, int(math.log2(genome_length) / 2 - 1))
 
-    genomeChrBinNbits = min(
-        18, int(math.log2(max(genome_length / references, read_length)))
-    )
+    genomeChrBinNbits = min(18, int(math.log2(max(genome_length / references, read_length))))
 
     return {
         "genomeSAindexNbases": genomeSAindexNbases,
@@ -63,9 +62,7 @@ __version__ = "1.0.0"
 
 def main():
     """Main function to handle command-line arguments and compute genome stats."""
-    parser = argparse.ArgumentParser(
-        description="Calculate STAR genome index parameters from a FASTA."
-    )
+    parser = argparse.ArgumentParser(description="Calculate STAR genome index parameters from a FASTA.")
 
     parser.add_argument("fasta", type=Path, help="Genome FASTA (.fna)")
     parser.add_argument(
