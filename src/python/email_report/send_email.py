@@ -11,16 +11,13 @@ import requests
 import pandas as pd
 from io import StringIO
 
-
 BIOPROJECT_ID_RE = re.compile(r"^PRJ[A-Z]{2}\d+$", re.IGNORECASE)
 
 
 def setup_logging(log_folder: Path) -> None:
     """Set up logging to file and console."""
     log_folder.mkdir(parents=True, exist_ok=True)
-    log_file = (
-        log_folder / f"email_report_{datetime.now().strftime('%Y%m%d_%H%M%S')}.log"
-    )
+    log_file = log_folder / f"email_report_{datetime.now().strftime('%Y%m%d_%H%M%S')}.log"
 
     logging.basicConfig(
         level=logging.INFO,
@@ -64,13 +61,13 @@ def create_report_csv(project_key: str, project_info: dict, csv_folder: Path) ->
         bioproject_id=bioproject_id,
         group_name=group_name,
     )
-    
+
     anno_wide_csv = api_result["downloadables_anno"]["anno_wide"]["csv"]
     anno_main = pd.read_csv(StringIO(anno_wide_csv))
 
     # Define statuses to exclude
     exclude_statuses = {"archive", "delete"}
-    
+
     # Define renaming mapping
     status_mapping = {
         "check_busco": "low_protein_busco",
@@ -82,61 +79,46 @@ def create_report_csv(project_key: str, project_info: dict, csv_folder: Path) ->
         "faulty": "pending_release",
         "abandoned": "better_candidate_avaliable",
         "large_sequence": "genome_too_large_for_annotation",
-        "suppressed": "pending_release"
-
+        "suppressed": "pending_release",
     }
-    
+
     # Drop rows with unwanted statuses
     anno_main = anno_main[~anno_main["gb_status"].isin(exclude_statuses)]
-    
+
     # Rename remaining statuses
     anno_main["gb_status"] = anno_main["gb_status"].replace(status_mapping)
-    
+
     # Drop columns
     cols_to_keep = [
-            "associated_project",
-            "gca",
-            "scientific_name",
-            "common_name",
-            "lowest_taxon_id",
-            "release_date",
-            "gb_status",
-            "latest_annotated",
-            "assembly_busco",
-            "assembly_busco_lineage",
-            "protein_busco",
-            "protein_busco_lineage",
-            "coding_genes"
-            ]
-    genebuild_columns = [
-        column for column in anno_main.columns if column.startswith("genebuild.")
+        "associated_project",
+        "gca",
+        "scientific_name",
+        "common_name",
+        "lowest_taxon_id",
+        "release_date",
+        "gb_status",
+        "latest_annotated",
+        "assembly_busco",
+        "assembly_busco_lineage",
+        "protein_busco",
+        "protein_busco_lineage",
+        "coding_genes",
     ]
+    genebuild_columns = [column for column in anno_main.columns if column.startswith("genebuild.")]
     cols_to_keep.extend(genebuild_columns)
     anno_main = anno_main[cols_to_keep]
 
     # Rename columns
+    anno_main = anno_main.rename(columns={"lowest_taxon_id": "taxon_id"})
+    anno_main = anno_main.rename(columns={"latest_annotated": "latest_assembly_version_annotated"})
+    anno_main = anno_main.rename(columns={"coding_genes": "number_of_protein_coding_genes"})
+    anno_main = anno_main.rename(columns={"gb_status": "status"})
     anno_main = anno_main.rename(
-        columns={"lowest_taxon_id": "taxon_id"}
-    )
-    anno_main = anno_main.rename(
-        columns={"latest_annotated": "latest_assembly_version_annotated"}
-    )
-    anno_main = anno_main.rename(
-        columns={"coding_genes": "number_of_protein_coding_genes"}
-    )
-    anno_main = anno_main.rename(
-        columns={"gb_status": "status"}
-    )
-    anno_main = anno_main.rename(
-        columns={
-            column: column.removeprefix("genebuild.")
-            for column in genebuild_columns
-        }
+        columns={column: column.removeprefix("genebuild.") for column in genebuild_columns}
     )
 
     # Order table by status column
     anno_main = anno_main.sort_values("status")
-
 
     date_tag = datetime.now().strftime("%Y_%m")
     csv_path = csv_folder / f"{project_key}_{date_tag}.csv"
@@ -204,29 +186,19 @@ def send_project_emails(
         # Send email
         try:
             with smtplib.SMTP(smtp_host, smtp_port) as smtp:
-                smtp.sendmail(
-                msg["From"],
-                recipients,
-                msg.as_string()
-                )
+                smtp.sendmail(msg["From"], recipients, msg.as_string())
                 logging.info(
                     f"Email successfully sent to {', '.join(recipients)} for project {project_label}"
                 )
         except Exception as e:
-            logging.error(
-                f"Failed to send email to {', '.join(recipients)} for project {project_label}: {e}"
-            )
+            logging.error(f"Failed to send email to {', '.join(recipients)} for project {project_label}: {e}")
 
     logging.info("Finished sending all project emails")
 
 
 def main():
-    parser = argparse.ArgumentParser(
-        description="Send multi-project email reports with CSV attachments"
-    )
-    parser.add_argument(
-        "-bf", "--base_folder", type=str, help="Base folder for CSV reports and logs"
-    )
+    parser = argparse.ArgumentParser(description="Send multi-project email reports with CSV attachments")
+    parser.add_argument("-bf", "--base_folder", type=str, help="Base folder for CSV reports and logs")
     args = parser.parse_args()
 
     BASE_FOLDER = Path(args.base_folder)
@@ -235,9 +207,7 @@ def main():
     FROM_EMAIL = "genebuild-metadata@ebi.ac.uk"
     SMTP_HOST = "localhost"
     SMTP_PORT = 25
-    BODY_TEXT = (
-        BODY_TEXT
-    ) = """Hello,
+    BODY_TEXT = BODY_TEXT = """Hello,
 
 Please find attached the latest annotation report.
 
