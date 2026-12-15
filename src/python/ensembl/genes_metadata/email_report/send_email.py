@@ -207,7 +207,9 @@ def main():
     FROM_EMAIL = "genebuild-metadata@ebi.ac.uk"
     SMTP_HOST = "localhost"
     SMTP_PORT = 25
-    BODY_TEXT = BODY_TEXT = """Hello,
+    BODY_TEXT = (
+        BODY_TEXT
+    ) = """Hello,
 
 Please find attached the latest annotation report.
 
