@@ -41,10 +41,10 @@ process MERGE_BAM_PER_TISSUE {
 
 
     input:
-    tuple val(meta), path(bamFiles)
+    tuple val(meta), val(genomeFile), path(bamFiles)
 
     output:
-    tuple val(meta), path("${meta.tissue}.bam"), emit: merged_bam
+    tuple val(meta), val(genomeFile), path("${meta.tissue}.bam"), emit: merged_bam
     path "versions.yml", emit: versions_file
 
     script:

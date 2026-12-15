@@ -37,15 +37,15 @@ process BAM2CRAM {
     afterScript "sleep $params.files_latency"  // Needed because of file system latency
 
     input:
-    tuple val(meta), path(aligned_file)
+    tuple val(meta), val(genomeFile), path(aligned_file)
     output:
-    tuple val(meta), path("*.cram"), emit:cram_output
+    tuple val(meta), val(genomeFile), path("*.cram"), emit:cram_output
     path("versions.yml"), emit: versions_file
 
     script:
     def bam_basename = aligned_file.baseName  // strips .bam
     """
-    samtools view -@ ${task.cpus}  -C -T ${meta.fasta_file} -o ${meta.alignment_dir}/${bam_basename}.cram ${aligned_file}
+    samtools view -@ ${task.cpus}  -C -T $genomeFile} -o ${meta.alignment_dir}/${bam_basename}.cram ${aligned_file}
     ln -s ${meta.alignment_dir}/${bam_basename}.cram .
     
     SAMTOOLS_VERSION=\$(samtools --version | head -n1)

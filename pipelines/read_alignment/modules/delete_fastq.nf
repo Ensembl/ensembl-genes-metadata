@@ -27,9 +27,9 @@ process DELETE_FASTQ {
     label 'default'
 
     input:
-    tuple val(meta), path(aligned_file)
+    tuple val(meta), val(genomeFile), path(aligned_file)
     output:
-    tuple val(meta), path(aligned_file) , emit:aligned_output
+    tuple val(meta), val(genomeFile), path(aligned_file) , emit:aligned_output
     path "versions.yml", emit: versions_file
 
 

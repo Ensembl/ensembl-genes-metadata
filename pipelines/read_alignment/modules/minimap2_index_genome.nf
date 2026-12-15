@@ -33,10 +33,10 @@ process MINIMAP2_INDEX_GENOME {
     maxForks 10
 
     input:
-    val(meta)
+    tuple val(meta), val(genomeFile)
 
     output:
-    tuple val(meta), path("*mmi"), emit: minimap_index
+    tuple val(meta), val(genomeFile), emit: minimap_index
     path "versions.yml", emit: versions_file
 
 
@@ -44,7 +44,7 @@ process MINIMAP2_INDEX_GENOME {
     """
     if [ -z "\$(find "${meta.genome_dir}" -name '*.mmi' -type f -size +0c)" ]; then
         minimap2 -t ${task.cpus} \
-            -d ${meta.genome_dir}/genome.mmi ${meta.fasta_file}
+            -d ${meta.genome_dir}/genome.mmi ${genomeFile}
     else
         echo "Minimap indexed genome already exists, skipping Minimap2 genomeGenerate step."
         cp -L ${meta.fasta_file.parent}/genome.mmi .

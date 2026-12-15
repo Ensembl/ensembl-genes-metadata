@@ -37,10 +37,10 @@ process BAM2BIGWIG {
     afterScript "sleep $params.files_latency"  // Needed because of file system latency
 
     input:
-    tuple val(meta), path(bams, arity: '1..2'), path(indexes, arity: '1..2')
+    tuple val(meta), val(genomeFile), path(bams, arity: '1..2'), path(indexes, arity: '1..2')
 
     output:
-    tuple val(meta),path("*.bw", arity: '1..2'),emit:bigwig_output
+    tuple val(meta), val(genomeFile), path("*.bw", arity: '1..2'), emit:bigwig_output
     val(meta), emit:meta_value
     path("versions.yml"), emit: versions_file
     

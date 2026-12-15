@@ -30,14 +30,14 @@ process MINIMAP2 {
     afterScript "sleep $params.files_latency"  // Needed because of file system latency
 
     input:
-    tuple val(meta), path(minimap_index_file)
+    tuple val(meta), val(genomeFile), val(minimap_index_file)
 
     output:
-    tuple val(meta), path("*.bam") , emit: minimap_alignment
+    tuple val(meta), val(genomeFile), path("*.bam") , emit: minimap_alignment
     path "versions.yml", emit: versions_file
 
     script:
-    def sam_file = "${meta.run_accession}.sam"
+    
     def profile = 
         "${meta.platform}".toString().toLowerCase()== 'ont' ? '-x splice' :
         "${meta.platform}".toString().toLowerCase() == 'pacbio' ? '-x splice:hq' :

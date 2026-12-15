@@ -40,6 +40,7 @@ process WRITE_REPORT {
     val(meta)
 
     output:
+    path("${meta.output_dir}/report.csv"), emit: report_csv
     path "versions.yml", emit: versions_file
 
 

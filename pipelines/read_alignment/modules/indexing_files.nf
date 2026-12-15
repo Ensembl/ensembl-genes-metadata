@@ -38,10 +38,10 @@ process INDEXING_FILES {
     afterScript "sleep $params.files_latency"  // Needed because of file system latency
 
     input:
-    tuple val(meta), path(aligned_file)
+    tuple val(meta), val(genomeFile), path(aligned_file)
     val extension
     output:
-    tuple val(meta), path(aligned_file), path("*${extension}"),emit:indexed_output
+    tuple val(meta), val(genomeFile), path(aligned_file), path("*${extension}"),emit:indexed_output
     val(meta), emit:meta_value
     path "versions.yml", emit: versions_file
 

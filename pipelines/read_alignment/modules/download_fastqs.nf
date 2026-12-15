@@ -39,10 +39,10 @@ process DOWNLOAD_FASTQS {
     afterScript "sleep $params.files_latency"  // Needed because of file system latency
 
     input:
-    val(meta)
+    tuple (val(meta), val(genomeFile))
 
     output:
-    tuple val(meta), path("${meta.run_accession}_*.fastq.gz", arity: '1..2'), emit: fastq_file_output
+    tuple val(meta), val(genomeFile), path("${meta.run_accession}_*.fastq.gz", arity: '1..2'), emit: fastq_file_output
     path "versions.yml", emit: versions_file
 
 

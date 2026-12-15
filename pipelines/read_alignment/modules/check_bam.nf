@@ -37,10 +37,10 @@ process CHECK_BAM {
     afterScript "sleep $params.files_latency"  // Needed because of file system latency
 
     input:
-    tuple val(meta), path(bamFile)
+    tuple val(meta), val(genomeFile), path(bamFile)
 
     output:
-    tuple val(meta), path(bamFile), emit: good_bam
+    tuple val(meta), val(genomeFile), path(bamFile), emit: good_bam
     path "versions.yml", emit: versions_file
 
     script:

@@ -276,14 +276,14 @@ workflow READ_ALIGNMENT {
 
     def genomeAndDataToAlign = FETCH_GENOME(data).fasta_file_output
     .map {meta, genomeFile -> 
-    return meta + [
-        fasta_file: genomeFile,
+    return tuple( meta + [
         genome_dir: genomeFile.parent,
-        alignment_dir : "${meta.output_dir}/${meta.taxon_id}/${meta.platform}/${meta.run_accession}/alignment"]}
+        alignment_dir : "${meta.output_dir}/${meta.taxon_id}/${meta.platform}/${meta.run_accession}/alignment"],
+        genomeFile,)}
     ch_versions_file  = ch_versions_file.mix(FETCH_GENOME.out.versions_file)
 
     def downloadedFastqFiles=DOWNLOAD_FASTQS(genomeAndDataToAlign).fastq_file_output
-    .map { meta, reads ->
+    .map { meta, _genomeFile, reads ->
         def r1 = reads.find { read -> read.name.endsWith('_1.fastq.gz') }
         def r2 = reads.find { read -> read.name.endsWith('_2.fastq.gz') }
 
@@ -293,7 +293,7 @@ workflow READ_ALIGNMENT {
         meta + [fastq1: r1, fastq2: r2]
     }
     ch_versions_file  = ch_versions_file.mix(DOWNLOAD_FASTQS.out.versions_file)
-    def processReads = downloadedFastqFiles.branch { meta  ->
+    def processReads = downloadedFastqFiles.branch { meta, _genomeFile ->
         def platform = meta.platform?.toString()?.toLowerCase()
 
         star    : platform == 'illumina'
@@ -306,7 +306,7 @@ workflow READ_ALIGNMENT {
     ch_versions_file  = ch_versions_file.mix(STAR_INDEX_GENOME.out.versions_file)
 
     def alignStarOutput = STAR(genomeIndexShortData).star_output
-    .map {meta, bamFile, _spliceJunctionFile -> return tuple(meta, bamFile) }
+    .map {meta, _genomeFile, bamFile, _spliceJunctionFile -> return tuple(meta, bamFile) }
     ch_versions_file  = ch_versions_file.mix(STAR.out.versions_file)
 
     def checkedBamStar = CHECK_BAM_STAR(alignStarOutput).good_bam
@@ -323,7 +323,7 @@ workflow READ_ALIGNMENT {
     ch_versions_file  = ch_versions_file.mix(MINIMAP2_INDEX_GENOME.out.versions_file)
 
     def alignMinimapOutput = MINIMAP2(genomeIndexLongData).minimap_alignment
-    .map {meta, bamFile -> return tuple(meta, bamFile) }
+    .map {meta, _genomeFile, bamFile -> return tuple(meta, _genomeFile, bamFile) }
     ch_versions_file  = ch_versions_file.mix(MINIMAP2.out.versions_file)
 
     def checkedBamMinimap = CHECK_BAM_MINIMAP(alignMinimapOutput).good_bam
@@ -344,22 +344,22 @@ workflow READ_ALIGNMENT {
 
     if (params.mergeTissue){
         output2process
-        .map { meta, bamFile, _baiFile ->
-        def groupMeta = meta.subMap('output_dir','taxon_id', 'tissue', 'platform','fasta_file','genome_dir','csv_path')
-            tuple(groupMeta, bamFile)
+        .map { meta, genomeFile, bamFile, _baiFile ->
+        def groupMeta = meta.subMap('output_dir','taxon_id', 'tissue', 'platform','genome_dir','csv_path')
+            tuple(groupMeta, genomeFile, bamFile)
         }
         .groupTuple()
         .view { k, v -> "GROUP: ${k} → ${v.size()} bam files" }
-        .map { meta, bamFiles ->
+        .map { meta, genomeFile, bamFiles ->
         def newMeta = meta + [
                 alignment_dir: "${meta.output_dir}/${meta.taxon_id}/${meta.platform}/${meta.tissue}/alignment"
             ]
-            tuple(newMeta, bamFiles)
+            tuple(newMeta, genomeFile, bamFiles)
         }.set { bam2merge }
         bam2merge.each { dataRow -> dataRow.view() } 
 
         finalBam = MERGE_BAM_PER_TISSUE(bam2merge).merged_bam
-        .map {meta, bamFile -> return tuple(meta, bamFile) }
+        .map {meta, genomeFile, bamFile -> return tuple(meta, genomeFile, bamFile) }
         ch_versions_file  = ch_versions_file.mix(MERGE_BAM_PER_TISSUE.out.versions_file)
 
         checkedMergedBam = CHECK_BAM_MERGED(finalBam).good_bam
@@ -372,12 +372,12 @@ workflow READ_ALIGNMENT {
     } else{
         bamForDownstream = output2process //.flatten()
         reportInput = reportInput.mix(
-            bamForDownstream.map { meta, _bam, _bai -> meta })
+            bamForDownstream.map { meta, genomeFile, _bam, _bai -> tuple(meta, genomeFile) })
     }
 
     if (params.stranded){
-        bamToStrand=bamForDownstream.map{ meta, bam, _bai ->
-        tuple(meta, bam)}
+        bamToStrand=bamForDownstream.map{ meta, genomeFile, bam, _bai ->
+        tuple(meta, genomeFile, bam)}
         strandBam = BAM2STRAND(bamToStrand)
         ch_versions_file  = ch_versions_file.mix(strandBam.versions_file)
         reportInput = reportInput.mix(strandBam.meta_value)
@@ -385,8 +385,8 @@ workflow READ_ALIGNMENT {
         tuple(meta, [forward_bam, reverse_bam], [forward_index, reverse_index])
         }
     } else {
-        bamToBigWig = bamForDownstream.map { meta, bam, bai ->
-        tuple(meta, [bam], [bai])
+        bamToBigWig = bamForDownstream.map { meta, genomeFile, bam, bai ->
+        tuple(meta, genomeFile, [bam], [bai])
         }
     }
 
@@ -396,8 +396,8 @@ workflow READ_ALIGNMENT {
         reportInput=reportInput.mix(bigWigOutput.meta_value)
     }
     if (params.bam2cram){
-        def bamToCram=bamForDownstream.map { meta, bam, _bai ->
-        tuple(meta, bam)}
+        def bamToCram=bamForDownstream.map { meta, genomeFile, bam, _bai ->
+        tuple(meta, genomeFile, bam)}
         def cramFile = BAM2CRAM(bamToCram)
         ch_versions_file  = ch_versions_file.mix(cramFile.versions_file)
         def indexCram = INDEX_CRAM(cramFile.cram_output,'crai')

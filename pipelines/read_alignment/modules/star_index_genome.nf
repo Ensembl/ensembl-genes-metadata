@@ -39,12 +39,12 @@ process STAR_INDEX_GENOME {
     maxForks 1
 
     input:
-    tuple val(meta),path(statsJson)
+    tuple val(meta), val(genomeFile), val(fastq1), val(fastq2), path(statsJson)
 
 
 
     output:
-    val(meta), emit: genome_index_output
+    val(meta), val(genomeFile), emit: genome_index_output
     path "versions.yml", emit: versions_file
     
     script:
@@ -63,7 +63,7 @@ process STAR_INDEX_GENOME {
             --genomeDir ${genomeDir} \
             --genomeSAindexNbases "\$genomeSAindexNbases" \
             --genomeChrBinNbits "\$genomeChrBinNbits" \
-            --genomeFastaFiles "${meta.fasta_file}" \
+            --genomeFastaFiles "${genomeFile}" \
             --outTmpDir _STARtmp \
             --limitBAMsortRAM ${limitBAMsortRAM};   
     

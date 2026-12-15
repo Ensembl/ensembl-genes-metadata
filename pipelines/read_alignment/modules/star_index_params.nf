@@ -36,15 +36,15 @@ process STAR_INDEX_PARAMS {
     tag "${meta.taxon_id}:${meta.gca}"
 
     input:
-    val(meta)
+    tuple (val(meta), val(genomeFile), val(fastq1), val(fastq2))
 
     output:
-    tuple val(meta), path("stats.json"), emit: genome_stats_output
+    tuple val(meta), val(genomeFile), val(fastq1), val(fastq2), path("stats.json"), emit: genome_stats_output
     path "versions.yml", emit: versions_file
 
     script:
     """
-    star_genome_stats.py  ${meta.fasta_file} > stats.json
+    star_genome_stats.py  ${genomeFile} > stats.json
     
     
     cat <<-END_VERSIONS > versions.yml

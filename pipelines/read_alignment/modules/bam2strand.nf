@@ -39,10 +39,10 @@ process BAM2STRAND {
    afterScript "sleep $params.files_latency"  // Needed because of file system latency
 
    input:
-   tuple val(meta), path(aligned_file)
+   tuple val(meta), val(genomeFile), path(aligned_file)
 
    output:
-   tuple val(meta), path("*_forward_strand.bam"), path("*_reverse_strand.bam"), path("*_forward_strand.bam.csi"), path("*_reverse_strand.bam.csi"), emit:aligned_output
+   tuple val(meta), val(genomeFile), path("*_forward_strand.bam"), path("*_reverse_strand.bam"), path("*_forward_strand.bam.csi"), path("*_reverse_strand.bam.csi"), emit:aligned_output
    val(meta), emit:meta_value
    path "versions.yml", emit: versions_file
 

@@ -47,10 +47,11 @@ process STAR {
     maxRetries 2
 
     input:
-    val(meta)
+    tuple val(meta), val(genomeFile)
 
     output:
     tuple val(meta),
+          val(genomeFile),
           path("${meta.run_accession}_Aligned.sortedByCoord.out.bam"),
           path("*SJ*"),
           emit: star_output
@@ -140,9 +141,6 @@ process STAR {
 
         echo "Checking STAR BAM integrity..."
 
-        #samtools quickcheck -v "${bamFile}"
-
-        #mapped=\$(samtools view -c -F 4 "${bamFile}")
         if ! samtools quickcheck -v "${bamFile}"; then
     echo "ERROR: ${bamFile} failed samtools quickcheck" >&2
     echo "BAM may be truncated or missing the EOF block." >&2
